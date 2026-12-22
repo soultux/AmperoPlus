@@ -1298,6 +1298,26 @@ void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 	}
 
 	uint16_t OldLoadAlgor = HardwareParamter.PresetPara.LoadAlgorNum[AlgorType];
+
+    /* Champs Lab - Safe Sound Clone to NAM transition */
+    if ((cat == AMP_ALGOR_NUM) &&
+        (OldLoadAlgor != Algor) &&
+        (HardwareParamter.PresetPara.AlgorOFFON[AlgorType] == 1) &&
+        (OFFON == 1) &&
+        ExtEffectIsLegacyClone((uint8_t)cat, OldLoadAlgor) &&
+        (Algor >= AMP_NAM_A2_BASE) &&
+        ((Algor - AMP_NAM_A2_BASE) < NAM_A2_MAX_SLOTS))
+    {
+        SetAlgor(AlgorType, OldLoadAlgor, 0);
+        H_Delay(100);
+
+        SetAlgor(AlgorType, Algor, 0);
+        H_Delay(100);
+
+        SetAlgor(AlgorType, Algor, 1);
+        return;
+    }
+
 	if(OldLoadAlgor != Algor)
 	{
 		for(int j=0;j<GetPareNum(cat, Algor);j++)

@@ -232,7 +232,7 @@ static int test_lofi_delay(void) {
     uint16_t knob[11] = { 200, 160, 80, 14, 20, 0, 0, 0, 0, 0, 1 };
     zoom_lofi_delay_init(&st, sd, ZOOM_LOFI_DLY_SDRAM_BYTES, knob, &tap);
 
-    const int N = 22050; /* 0.5 s */
+    const int N = 22080; /* 0.5 s */
     float *buf = (float *)calloc((size_t)(2 * N), sizeof(float));
     /* Short 2 ms burst at t=0 */
     for (int i = 0; i < 88; i++) {
