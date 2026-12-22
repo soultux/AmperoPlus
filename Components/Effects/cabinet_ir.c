@@ -332,7 +332,7 @@ static float cab_limit(float x, float Line)
 static void complex_mul_and_add(float *tmpConv, float *tmpRef)
 {
     memset(s_tmp_mul_add, 0, sizeof(float) * CABINET_IR_FFT_BUFFER_FLOATS);
-    arm_cmplx_mult_cmplx_f32(tmpConv, tmpRef, s_tmp_mul_add, CABINET_IR_FFT_BUFFER_FLOATS);
+    arm_cmplx_mult_cmplx_f32(tmpConv, tmpRef, s_tmp_mul_add, CABINET_IR_FFT_POINTS);
     for (uint32_t j = 0; j < CABINET_IR_FFT_BUFFER_FLOATS; j++)
         s_tmp_add_store[j] += s_tmp_mul_add[j];
 }
