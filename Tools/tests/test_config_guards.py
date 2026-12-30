@@ -119,6 +119,39 @@ class TestConfigGuards(unittest.TestCase):
         self.assertGreaterEqual(checked, 10, "expected all ADSP_* touch-stop helpers to be scanned")
         self.assertEqual([], offenders, "touch left stopped on exit:\n" + "\n".join(offenders))
 
+    def test_sync_dependent_params_scope_and_snapshot_recall(self):
+        """Build 010: sync-dependent params (Custom Trem Rate vs Sync, Chorus Rate vs Sync,
+        Delay Time vs Sync, ...) must be evaluated against the right context everywhere:
+        - metadata helpers receive a CATEGORY, so they must use GetParaOfCategory()
+          (resolves the live slot even with Any-Effect remaps);
+        - PresetParaCheck() must evaluate against the preset/ext-map being checked;
+        - RecallSnapshot() must evaluate clamp/conversion against the TARGET snapshot and
+          compare converted DSP values (not raw MCU values) for deltas;
+        - SetPara() must push the sync-linked param to the DSP when Sync changes."""
+        audio_c = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"void RecallSnapshot\(uint8_t snap_idx\)\s*\{.*?\n\}", audio_c, re.S)
+        self.assertIsNotNone(m, "RecallSnapshot not found")
+        recall = m.group(0)
+        self.assertIn("HardwareParamter.PresetPara.AlgorPresetPara[b][p] = tgt_safe.param_val[b][p];", recall)
+        self.assertIn("HardwareParamter.PresetPara.AlgorPresetPara[b][p] = cur_slot->param_val[b][p];", recall)
+        self.assertIn("cur_dsp != tgt_dsp[b][p]", recall)
+
+        m = re.search(r"void SetPara\(.*?\n\}", audio_c, re.S)
+        self.assertIsNotNone(m, "SetPara not found")
+        self.assertIn("ADSP_SetPara(Paratype, Effect, linkedPara, linkedDsp)", m.group(0))
+
+        m = re.search(r"static void PresetParaCheck\(.*?\n\}", audio_c, re.S)
+        self.assertIsNotNone(m, "PresetParaCheck not found")
+        self.assertIn("s_meta_preset_ctx = PresetPara;", m.group(0))
+        self.assertIn("s_meta_preset_ctx = NULL;", m.group(0))
+
+        self.assertIn("GetParaOfCategory", audio_c)
+        for fn in ("fx1_parameters.c", "fx2_parameters.c", "fx3_mod_parameters.c",
+                   "delay_parameters.c", "algorithmParaNameConstData.c"):
+            text = (REPO_ROOT / "MainMCU" / "Audio" / fn).read_text(encoding="utf-8", errors="replace")
+            self.assertNotIn("GetPara(algorType", text, f"{fn} still passes a category to slot-indexed GetPara()")
+            self.assertIn("GetParaOfCategory(algorType", text, f"{fn} missing category-aware sync lookup")
+
     def test_global_eq_min_default_max_tables_are_consistent(self):
         text = GLOBAL_EQ_PARAMS_C.read_text(encoding="utf-8", errors="replace")
 

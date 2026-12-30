@@ -192,7 +192,7 @@ uint8_t *GetParaValDisplayDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint32_t)(DLY_TYPE_Mag_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Tube_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Ping_Pong))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 4-1, &para);
+			GetParaOfCategory(algorType, algor, 4-1, &para);
 			if(para == 0)
 				ValtoStr13(val, paraNameDLY);
 			else
@@ -200,7 +200,7 @@ uint8_t *GetParaValDisplayDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 			break;
 
 		case ((((uint32_t)(DLY_TYPE_Backmask))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 4-1, &para);
+			GetParaOfCategory(algorType, algor, 4-1, &para);
 			if(para == 0)
 				ValtoStr24(val, paraNameDLY);
 			else
@@ -210,7 +210,7 @@ uint8_t *GetParaValDisplayDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint32_t)(DLY_TYPE_Multi_Head))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Vintage_Rack))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Lofi_Eko))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 6-1, &para);
+			GetParaOfCategory(algorType, algor, 6-1, &para);
 			if(para == 0)
 				ValtoStr13(val, paraNameDLY);
 			else
@@ -220,14 +220,14 @@ uint8_t *GetParaValDisplayDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint32_t)(DLY_TYPE_Trem_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Ring_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Ekoverb))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 7-1, &para);
+			GetParaOfCategory(algorType, algor, 7-1, &para);
 			if(para == 0)
 				ValtoStr13(val, paraNameDLY);
 			else
 				StrCopy(paraNameDLY, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			break;
 		case ((((uint32_t)(DLY_TYPE_2290_Mod))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 10-1, &para);
+			GetParaOfCategory(algorType, algor, 10-1, &para);
 			if(para == 0)
 				ValtoStr13(val, paraNameDLY);
 			else
@@ -235,7 +235,7 @@ uint8_t *GetParaValDisplayDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 			break;
 		case ((((uint32_t)(DLY_TYPE_Sweep_Eko))<<16) | ((uint32_t)(5-1))):
 		case ((((uint32_t)(DLY_TYPE_Trem_Eko))<<16) | ((uint32_t)(5-1))):
-			GetPara(algorType, algor, 6-1, &para);
+			GetParaOfCategory(algorType, algor, 6-1, &para);
 			if(para == 1)
 				StrCopy(paraNameDLY, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -263,7 +263,7 @@ uint8_t *GetParaValDisplayDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 			StrCopy(paraNameDLY, get_argument_name(19, val));
 			break;
 		case ((((uint32_t)(DLY_TYPE_Z_LoFi_Dly))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 10-1, &para);
+			GetParaOfCategory(algorType, algor, 10-1, &para);
 			if(para == 0)
 				ValtoStr24(val, paraNameDLY);
 			else
@@ -350,14 +350,14 @@ uint32_t GetParaMaxValDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 		case ((((uint32_t)(DLY_TYPE_Mag_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Tube_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Ping_Pong))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 4-1, &para);
+			GetParaOfCategory(algorType, algor, 4-1, &para);
 			if(para == 0)
 				MaxVal = 3980;
 			else
 				MaxVal = 10;
 			break;
 		case ((((uint32_t)(DLY_TYPE_Backmask))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 4-1, &para);
+			GetParaOfCategory(algorType, algor, 4-1, &para);
 			if(para == 0)
 				MaxVal = 1980;
 			else
@@ -366,7 +366,7 @@ uint32_t GetParaMaxValDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 		case ((((uint32_t)(DLY_TYPE_Multi_Head))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Vintage_Rack))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Lofi_Eko))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 6-1, &para);
+			GetParaOfCategory(algorType, algor, 6-1, &para);
 			if(para == 0)
 				MaxVal = 3980;
 			else
@@ -376,14 +376,14 @@ uint32_t GetParaMaxValDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 		case ((((uint32_t)(DLY_TYPE_Trem_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Ring_Eko))<<16) | ((uint32_t)(3-1))):
 		case ((((uint32_t)(DLY_TYPE_Ekoverb))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 7-1, &para);
+			GetParaOfCategory(algorType, algor, 7-1, &para);
 			if(para == 0)
 				MaxVal = 3980;
 			else
 				MaxVal = 10;
 			break;		
 		case ((((uint32_t)(DLY_TYPE_2290_Mod))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 10-1, &para);
+			GetParaOfCategory(algorType, algor, 10-1, &para);
 			if(para == 0)
 				MaxVal = 3980;
 			else
@@ -391,7 +391,7 @@ uint32_t GetParaMaxValDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 			break;
 		case ((((uint32_t)(DLY_TYPE_Sweep_Eko))<<16) | ((uint32_t)(5-1))):
 		case ((((uint32_t)(DLY_TYPE_Trem_Eko))<<16) | ((uint32_t)(5-1))):
-			GetPara(algorType, algor, 6-1, &para);
+			GetParaOfCategory(algorType, algor, 6-1, &para);
 			if(para == 0)
 				MaxVal = 100;
 			else
@@ -412,7 +412,7 @@ uint32_t GetParaMaxValDLY(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 			MaxVal = 3;
 			break;
 		case ((((uint32_t)(DLY_TYPE_Z_LoFi_Dly))<<16) | ((uint32_t)(3-1))):
-			GetPara(algorType, algor, 10-1, &para);
+			GetParaOfCategory(algorType, algor, 10-1, &para);
 			if(para == 0)
 				MaxVal = 1980;
 			else

@@ -52,6 +52,8 @@ uint8_t PresetParaChange(PresetPara_t *PresetData);
 void SetPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t para);
 void FillPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t para, uint16_t *ADSPSharePara);
 void GetPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t *para);
+/* Read a parameter value by CATEGORY (resolves the live slot, including Any-Effect remaps). */
+uint8_t GetParaOfCategory(uint16_t category, uint16_t Effect, uint16_t ParaNum, uint16_t *para);
 void GetPalVol(uint16_t *Vol);
 void SetPalVol(uint16_t Vol);
 void GetPatchVol(uint16_t *Vol);

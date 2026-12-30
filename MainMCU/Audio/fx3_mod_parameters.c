@@ -295,7 +295,7 @@ uint8_t *GetParaValDisplayFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t Pa
 		case ((((uint16_t)(FX3_TYPE_Custom_Trem))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX3_TYPE_Crier))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX3_TYPE_Trem_Jet))<<8) | ((uint16_t)(5-1))):
-			GetPara(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
 			if(para == 1)
 				StrCopy(paraNameFX3_MOD, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -395,7 +395,7 @@ uint8_t *GetParaValDisplayFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t Pa
 			ValToStr5(val, paraNameFX3_MOD);
 			break;
 		case ((((uint16_t)(FX3_TYPE_Barber_Pha))<<8) | ((uint16_t)(1-1))):
-			GetPara(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
 			if(para == 1)
 				StrCopy(paraNameFX3_MOD, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -418,7 +418,7 @@ uint8_t *GetParaValDisplayFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t Pa
 			zoom_fmt_pitch_fine(val, paraNameFX3_MOD);
 			break;
 		case ((((uint16_t)(FX3_TYPE_Z_Vibrato))<<8) | ((uint16_t)(2-1))):
-			GetPara(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
 			if(para == 1)
 				StrCopy(paraNameFX3_MOD, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -493,7 +493,7 @@ uint32_t GetParaMaxValFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint16_t)(FX3_TYPE_Crier))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX3_TYPE_Trem_Jet))<<8) | ((uint16_t)(5-1))):
 		case ((((uint16_t)(FX3_TYPE_Barber_Pha))<<8) | ((uint16_t)(1-1))):
-			GetPara(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
 			if(para == 0)
 				MaxVal = 100;
 			else
@@ -525,7 +525,7 @@ uint32_t GetParaMaxValFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 			MaxVal = 48;
 			break;
 		case ((((uint16_t)(FX3_TYPE_Z_Vibrato))<<8) | ((uint16_t)(2-1))):
-			GetPara(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx3_Mod_GetSync(Flag), &para);
 			if(para == 0)
 				MaxVal = 50;
 			else

@@ -99,6 +99,14 @@ const uint16_t AudioAlgorCun[MAX_ALGOR_NUM] ={
 	DRUM_ALGOR_AMOUNT,	LOOP_ALGOR_AMOUNT,	Tuner_ALGOR_AMOUNT,
 };
 
+/* Build 010: optional metadata context (ext-slot map + preset params) used while
+ * validating/loading a preset that is not yet the live HardwareParamter.PresetPara.
+ * Sync-dependent parameter ranges (Custom Trem Rate vs Sync, Chorus Rate vs Sync,
+ * Delay Time vs Sync, ...) must be evaluated against the preset being checked,
+ * not against the previously loaded preset. */
+static const volatile PresetPara_t *s_meta_preset_ctx = NULL;
+static const PresetExtSlots_t *s_meta_ext_ctx = NULL;
+
 static void DefaultGlobalPara(GlobalPara_t * GlobalPara)
 {
 	for(int i=0;i<(sizeof(HardwareParamter.GlobalPara));i++)
@@ -323,6 +331,9 @@ static void PresetParaCheck(PresetPara_t * PresetPara, const PresetExtSlots_t *e
 {
 	uint32_t flag = 0;
 	uint32_t para;
+
+	s_meta_preset_ctx = PresetPara;
+	s_meta_ext_ctx = extSlots;
 
 	for(flag=0;flag<NAME_SIZE;flag++)
 	{
@@ -558,6 +569,9 @@ static void PresetParaCheck(PresetPara_t * PresetPara, const PresetExtSlots_t *e
 
 	if(PresetPara->FileNum>=IR_WAV_MAX_NUM)
 		PresetPara->FileNum = 0;
+
+	s_meta_preset_ctx = NULL;
+	s_meta_ext_ctx = NULL;
 }
 
 static void GlobalParaCheck(GlobalPara_t * GlobalPara)
@@ -1911,11 +1925,10 @@ void SnapshotSyncLiveToActive(void)
 
 void RecallSnapshot(uint8_t snap_idx)
 {
-	SnapshotDelta_t raw_deltas[SNAPSHOT_MAX_DELTAS];
 	SnapshotDelta_t dsp_deltas[SNAPSHOT_MAX_DELTAS];
+	uint16_t tgt_dsp[SNAPSHOT_BLOCKS][SNAPSHOT_PARAMS_PER_BLOCK];
 	uint8_t param_counts[SNAPSHOT_BLOCKS];
 	uint16_t delta_count;
-	uint16_t i;
 	uint8_t b;
 	uint8_t p;
 	SnapshotSlot_t tgt_safe;
@@ -1938,8 +1951,22 @@ void RecallSnapshot(uint8_t snap_idx)
 
 	/* 2. Build minimal parameter delta list (skipping CAB param 0) and convert to DSP units.
 	 * Defensive sanitize: clamp target values to the current model's valid range/count
-	 * (in case a stored snapshot predates a model change). */
+	 * (in case a stored snapshot predates a model change).
+	 *
+	 * Build 010: some parameters are sync-dependent (e.g. Custom Trem Rate max=100 when
+	 * Sync=OFF, max=10 when Sync=ON; delay Time scales only when Sync=OFF). Their max,
+	 * conversion and DSP value depend on the Sync parameter, which GetPara* reads from
+	 * the live preset. Evaluate everything with the TARGET snapshot's parameters loaded
+	 * into the live working copy; otherwise switching between snapshots with different
+	 * Sync states mis-converted / mis-clamped Rate (the effect "misconfigured"). */
 	tgt_safe = *tgt_slot;
+	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
+	{
+		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
+		{
+			HardwareParamter.PresetPara.AlgorPresetPara[b][p] = tgt_safe.param_val[b][p];
+		}
+	}
 	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
 	{
 		uint8_t cat = GetSlotCategory(b);
@@ -1951,6 +1978,7 @@ void RecallSnapshot(uint8_t snap_idx)
 			if (p >= param_counts[b])
 			{
 				tgt_safe.param_val[b][p] = 0U;
+				tgt_dsp[b][p] = 0U;
 			}
 			else
 			{
@@ -1959,23 +1987,51 @@ void RecallSnapshot(uint8_t snap_idx)
 				{
 					tgt_safe.param_val[b][p] = mx;
 				}
+				if ((cat == EXT_CAT_CAB) && (p == 0U))
+				{
+					tgt_dsp[b][p] = 0U; /* CAB IR slot is preset-level */
+				}
+				else
+				{
+					tgt_dsp[b][p] = MCUParaValToADSPParaVal(cat, model, p, tgt_safe.param_val[b][p]);
+				}
 			}
+			/* Keep the temporary working context equal to the sanitized target values. */
+			HardwareParamter.PresetPara.AlgorPresetPara[b][p] = tgt_safe.param_val[b][p];
 		}
 	}
-	delta_count = SnapshotBuildDeltas(cur_slot->param_val, tgt_safe.param_val,
-	                                  param_counts, raw_deltas, SNAPSHOT_MAX_DELTAS);
-	for (i = 0U; i < delta_count; i++)
+
+	/* 2b. Convert the outgoing snapshot values with the outgoing sync context and emit
+	 * deltas whenever the resulting DSP value differs (raw MCU equality is not enough:
+	 * e.g. Rate=4 with Sync OFF converts to 10, with Sync ON converts to 4). */
+	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
 	{
-		uint8_t sb = raw_deltas[i].slot;
-		uint8_t sp = raw_deltas[i].param_idx;
-		uint8_t cat = GetSlotCategory(sb);
-		dsp_deltas[i].slot = sb;
-		dsp_deltas[i].param_idx = sp;
-		dsp_deltas[i].value = MCUParaValToADSPParaVal(
-			cat,
-			HardwareParamter.PresetPara.LoadAlgorNum[sb],
-			sp,
-			raw_deltas[i].value);
+		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
+		{
+			HardwareParamter.PresetPara.AlgorPresetPara[b][p] = cur_slot->param_val[b][p];
+		}
+	}
+	delta_count = 0U;
+	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
+	{
+		uint8_t cat = GetSlotCategory(b);
+		uint16_t model = HardwareParamter.PresetPara.LoadAlgorNum[b];
+		for (p = 0U; p < param_counts[b]; p++)
+		{
+			uint16_t cur_dsp;
+			if ((cat == EXT_CAT_CAB) && (p == 0U))
+			{
+				continue;
+			}
+			cur_dsp = MCUParaValToADSPParaVal(cat, model, p, cur_slot->param_val[b][p]);
+			if ((cur_dsp != tgt_dsp[b][p]) && (delta_count < SNAPSHOT_MAX_DELTAS))
+			{
+				dsp_deltas[delta_count].slot = b;
+				dsp_deltas[delta_count].param_idx = p;
+				dsp_deltas[delta_count].value = tgt_dsp[b][p];
+				delta_count++;
+			}
+		}
 	}
 
 	/* 3. Atomic zero-dropout commit on MainDSP (no AlgorBinCopy / no gradual_check mute!) */
@@ -1990,6 +2046,8 @@ void RecallSnapshot(uint8_t snap_idx)
 		s_active_snap = snap_idx;
 		SetWarningFlag();
 	}
+	/* On failure the live working params already hold cur_slot values again
+	 * (restored in step 2b) and OFFON/volume/tempo were never touched. */
 }
 
 void RecallSnapshotNext(void)
@@ -2199,20 +2257,43 @@ void SetPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t para
 			{
 				if (ParaNum == SyncFlag[i * 3 + 0])
 				{
+					uint16_t linkedPara = SyncFlag[i * 3 + 1];
+					uint16_t linkedVal;
 					if (para == 0)
 					{
-						HardwareParamter.PresetPara.AlgorPresetPara[Paratype][SyncFlag[i * 3 + 1]] =
-							GetParaDefaultValue(cat, Effect, SyncFlag[i * 3 + 1]);
+						linkedVal = GetParaDefaultValue(cat, Effect, (uint8_t)linkedPara);
 					}
 					else if (para == 1)
 					{
-						HardwareParamter.PresetPara.AlgorPresetPara[Paratype][SyncFlag[i * 3 + 1]] = 4;
+						linkedVal = 4;
 					}
+					else
+					{
+						continue;
+					}
+					HardwareParamter.PresetPara.AlgorPresetPara[Paratype][linkedPara] = linkedVal;
 
 					if (!GetSendToPC() && (cat == Paratype))
 					{
-						ReturnPara(Paratype, Effect, SyncFlag[i * 3 + 1],
-								   HardwareParamter.PresetPara.AlgorPresetPara[Paratype][SyncFlag[i * 3 + 1]]);
+						ReturnPara(Paratype, Effect, linkedPara, linkedVal);
+					}
+
+					/* Build 010: the sync toggle changes the linked parameter's range/scale
+					 * (e.g. Custom Trem Rate, Delay Time). Push the linked param to the DSP
+					 * immediately so it matches the new sync state without waiting for a
+					 * manual edit of that parameter. */
+					uint16_t linkedDsp = MCUParaValToADSPParaVal(cat, Effect, (uint8_t)linkedPara, linkedVal);
+					if (ADSP_SetPara(Paratype, Effect, linkedPara, linkedDsp) == 0)
+					{
+						int r;
+						for (r = 0; r < 5; r++)
+						{
+							H_Delay(5);
+							if (ADSP_SetPara(Paratype, Effect, linkedPara, linkedDsp) == 1)
+								break;
+						}
+						if (r >= 5)
+							Reset_ADSP((HardwareParamter_t *)&HardwareParamter, NOP);
 					}
 				}
 			}
@@ -2272,6 +2353,46 @@ void GetPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t *par
 	{
 		*para = 0;
 	}
+}
+
+/* Build 010: parameter metadata helpers receive a CATEGORY, not a slot index.
+ * With "Any Effect in Any Block" the slot holding that category may be remapped
+ * (e.g. FX3 in slot 0), so resolve the live slot by (category, model) instead of
+ * treating the category number as a slot index. Used for sync-dependent lookups
+ * (Custom Trem Rate vs Sync, Chorus Rate vs Sync, Delay Time vs Sync, ...). */
+uint8_t GetParaOfCategory(uint16_t category, uint16_t Effect, uint16_t ParaNum, uint16_t *para)
+{
+	uint8_t slot;
+	const volatile PresetPara_t *preset = (s_meta_preset_ctx != NULL) ? s_meta_preset_ctx : &HardwareParamter.PresetPara;
+
+	if (para == NULL)
+	{
+		return 0U;
+	}
+	*para = 0U;
+	if (category >= EXT_SLOTS_COUNT)
+	{
+		return 0U;
+	}
+	for (slot = 0U; slot < EXT_SLOTS_COUNT; slot++)
+	{
+		uint8_t slot_cat;
+		if (s_meta_preset_ctx != NULL)
+		{
+			slot_cat = (s_meta_ext_ctx && (s_meta_ext_ctx->slot[slot].category < EXT_CAT_COUNT))
+			           ? s_meta_ext_ctx->slot[slot].category : slot;
+		}
+		else
+		{
+			slot_cat = GetSlotCategory(slot);
+		}
+		if ((slot_cat == (uint8_t)category) && (preset->LoadAlgorNum[slot] == Effect))
+		{
+			*para = preset->AlgorPresetPara[slot][ParaNum];
+			return 1U;
+		}
+	}
+	return 0U;
 }
 
 void GetPalVol(uint16_t *Vol)

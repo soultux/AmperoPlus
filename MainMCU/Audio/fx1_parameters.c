@@ -458,7 +458,7 @@ uint8_t *GetParaValDisplayFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint16_t)(FX1_TYPE_Revolver))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX1_TYPE_Helicopter))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX1_TYPE_Custom_Trem))<<8) | ((uint16_t)(2-1))):
-			GetPara(algorType, algor, Fx1_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx1_GetSync(Flag), &para);
 			if(para == 1)
 				StrCopy(paraNameFX1, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -536,7 +536,7 @@ uint8_t *GetParaValDisplayFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 				StrCopy(paraNameFX1, (uint8_t*)"NULL");
 			break;
 		case ((((uint16_t)(FX1_TYPE_Barber_Pha))<<8) | ((uint16_t)(1-1))):
-			GetPara(algorType, algor, Fx1_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx1_GetSync(Flag), &para);
 			if(para == 1)
 				StrCopy(paraNameFX1, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -559,7 +559,7 @@ uint8_t *GetParaValDisplayFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 			zoom_fmt_pitch_fine(val, paraNameFX1);
 			break;
 		case ((((uint16_t)(FX1_TYPE_Z_Vibrato))<<8) | ((uint16_t)(2-1))):
-			GetPara(algorType, algor, Fx1_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx1_GetSync(Flag), &para);
 			if(para == 1)
 				StrCopy(paraNameFX1, (uint8_t*)Subdivision[((val>10)?10:val)]);
 			else
@@ -666,14 +666,14 @@ uint32_t GetParaMaxValFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 		case ((((uint16_t)(FX1_TYPE_Helicopter))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX1_TYPE_Custom_Trem))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX1_TYPE_Barber_Pha))<<8) | ((uint16_t)(1-1))):
-			GetPara(algorType, algor, Fx1_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx1_GetSync(Flag), &para);
 			if(para == 0)
 				MaxVal = 100;
 			else
 				MaxVal = 10;
 			break;
 		case ((((uint16_t)(FX1_TYPE_Z_Vibrato))<<8) | ((uint16_t)(2-1))):
-			GetPara(algorType, algor, Fx1_GetSync(Flag), &para);
+			GetParaOfCategory(algorType, algor, Fx1_GetSync(Flag), &para);
 			if(para == 0)
 				MaxVal = 50;
 			else

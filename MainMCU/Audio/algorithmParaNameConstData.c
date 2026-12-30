@@ -117,7 +117,7 @@ uint16_t MCUParaValToADSPParaVal(uint16_t algorType,
 		case ((((uint16_t)(DLY_ALGOR_NUM&0x000F))<<12) | (((uint16_t)(15&0x00FF))<<4) | ((uint16_t)(((3-1)&0x000F)))):
 		case ((((uint16_t)(DLY_ALGOR_NUM&0x000F))<<12) | (((uint16_t)(16&0x00FF))<<4) | ((uint16_t)(((3-1)&0x000F)))):
 			temp = MCUParaValToADSPParaVal_GetSync(Flag);
-			GetPara(algorType, algor, temp, &para);
+			GetParaOfCategory(algorType, algor, temp, &para);
 			if(para == 0)
 				para = ((4000-20)*val)/3980 + 20;
 			else
