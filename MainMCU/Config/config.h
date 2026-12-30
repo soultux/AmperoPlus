@@ -460,8 +460,8 @@ typedef __PACKED_STRUCT{
 	#define DISPLAY_SLEEP_TIME		7
 	#define EQ_ONOFF				8
 	#define EQ_PARA					9
-	#define GLOBAL_CTRL2_FS          10
-	#define GLOBAL_CTRL3_FS          11
+	#define GLOBAL_CTRL2_FS          18 /* Reserve[18]: own memory, never shared with Global EQ params */
+	#define GLOBAL_CTRL3_FS          19 /* Reserve[19]: own memory, never shared with Global EQ params */
 
 	#define EQ_PARA_SIZE			8
 	#define GLOBAL_MAX				17
@@ -471,6 +471,15 @@ typedef __PACKED_STRUCT{
 
 	uint32_t crc;
 }GlobalPara_t;
+
+/* Compile-time guard (Champs Lab 007): CTRL 2/3 states must never overlap the
+ * Global EQ parameter block or go past the end of GlobalPara_t.Reserve[]. */
+typedef char global_para_ctrl_eq_overlap_guard[
+	(((GLOBAL_CTRL2_FS < EQ_PARA) || (GLOBAL_CTRL2_FS >= (EQ_PARA + EQ_PARA_SIZE))) &&
+	 ((GLOBAL_CTRL3_FS < EQ_PARA) || (GLOBAL_CTRL3_FS >= (EQ_PARA + EQ_PARA_SIZE))) &&
+	 (GLOBAL_CTRL2_FS != GLOBAL_CTRL3_FS) &&
+	 (GLOBAL_CTRL2_FS < (sizeof(((GlobalPara_t *)0)->Reserve) / sizeof(((GlobalPara_t *)0)->Reserve[0]))) &&
+	 (GLOBAL_CTRL3_FS < (sizeof(((GlobalPara_t *)0)->Reserve) / sizeof(((GlobalPara_t *)0)->Reserve[0])))) ? 1 : -1];
 
 typedef __PACKED_STRUCT{
 	uint16_t EXPCalibrationMin[EXP_NUM];

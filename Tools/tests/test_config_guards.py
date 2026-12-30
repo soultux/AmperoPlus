@@ -1,0 +1,79 @@
+"""Static regression guards for MainMCU/Config/config.h and Global EQ parameter tables.
+
+Guards the A1 fix (Champs Lab Build 007): CTRL 2 / CTRL 3 states must never
+overlap the Global EQ parameter block in GlobalPara_t.Reserve[].
+"""
+import re
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_H = REPO_ROOT / "MainMCU" / "Config" / "config.h"
+GLOBAL_EQ_PARAMS_C = REPO_ROOT / "MainMCU" / "Audio" / "Algorithm" / "GlobalEQ" / "global_eq_parameters.c"
+
+
+def _parse_int_macros(text, names):
+    out = {}
+    for name in names:
+        m = re.search(r"^\s*#define\s+" + re.escape(name) + r"\s+(0x[0-9A-Fa-f]+|\d+)", text, re.MULTILINE)
+        if not m:
+            raise AssertionError(f"macro {name} not found")
+        out[name] = int(m.group(1), 0)
+    return out
+
+
+class TestConfigGuards(unittest.TestCase):
+    def test_ctrl_states_do_not_overlap_global_eq(self):
+        text = CONFIG_H.read_text(encoding="utf-8", errors="replace")
+        v = _parse_int_macros(text, [
+            "EQ_ONOFF", "EQ_PARA", "EQ_PARA_SIZE",
+            "GLOBAL_CTRL2_FS", "GLOBAL_CTRL3_FS",
+            "GLOBAL_MAX", "GLOBAL_MIDI_CLOCK_SYNC_OFF",
+        ])
+        m = re.search(r"uint16_t\s+Reserve\[(\d+)\]\s*;", text)
+        self.assertIsNotNone(m, "GlobalPara_t.Reserve[] not found")
+        reserve_len = int(m.group(1))
+
+        eq_lo = v["EQ_PARA"]
+        eq_hi = v["EQ_PARA"] + v["EQ_PARA_SIZE"] - 1
+        for name in ("GLOBAL_CTRL2_FS", "GLOBAL_CTRL3_FS"):
+            idx = v[name]
+            self.assertGreaterEqual(idx, 0, name)
+            self.assertLess(idx, reserve_len, f"{name} out of Reserve[] bounds")
+            self.assertFalse(eq_lo <= idx <= eq_hi, f"{name}={idx} overlaps Global EQ range {eq_lo}..{eq_hi}")
+            self.assertNotIn(idx, (v["EQ_ONOFF"], v["GLOBAL_MIDI_CLOCK_SYNC_OFF"]), f"{name} collides with another setting")
+            self.assertGreaterEqual(idx, v["GLOBAL_MAX"], f"{name} inside the stock/legacy settings range")
+        self.assertNotEqual(v["GLOBAL_CTRL2_FS"], v["GLOBAL_CTRL3_FS"])
+        self.assertLessEqual(v["EQ_PARA"] + v["EQ_PARA_SIZE"], reserve_len)
+        # Compile-time guard typedef must be present in the header
+        self.assertIn("global_para_ctrl_eq_overlap_guard", text)
+
+    def test_global_eq_min_default_max_tables_are_consistent(self):
+        text = GLOBAL_EQ_PARAMS_C.read_text(encoding="utf-8", errors="replace")
+
+        def table(name):
+            m = re.search(r"const\s+uint16_t\s+" + name + r"\[\]\s*=\s*\{([^}]*)\}", text)
+            self.assertIsNotNone(m, f"{name} not found")
+            vals = []
+            for tok in m.group(1).split(","):
+                tok = tok.strip()
+                if not tok:
+                    continue
+                if not re.fullmatch(r"[0-9xXa-fA-F+\-*() ]+", tok):
+                    raise AssertionError(f"unexpected token in {name}: {tok!r}")
+                vals.append(int(eval(tok, {"__builtins__": {}}, {})))  # noqa: S307 - validated arithmetic only
+            return vals
+
+        mins = table("Global_EQ_Min_Value")
+        maxs = table("Global_EQ_Max_Value")
+        defs = table("Global_EQ_Def_Value")
+        self.assertEqual(len(mins), 8)
+        self.assertEqual(len(maxs), 8)
+        self.assertEqual(len(defs), 8)
+        for i, (mn, mx, df) in enumerate(zip(mins, maxs, defs)):
+            self.assertLessEqual(mn, mx, f"param {i}: min > max")
+            self.assertTrue(mn <= df <= mx, f"param {i}: default {df} outside [{mn}, {mx}]")
+
+
+if __name__ == "__main__":
+    unittest.main()
