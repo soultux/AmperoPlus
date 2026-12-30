@@ -105,6 +105,8 @@ static void DefaultGlobalPara(GlobalPara_t * GlobalPara)
 	GlobalPara->Reserve[GLOBAL_SKINTYPE] = 0;
 	GlobalPara->Reserve[GLOBAL_LANGUAGETYPE] = 0;
 	GlobalPara->Reserve[GLOBAL_BPM_SYNC] = 0;
+	GlobalPara->Reserve[GLOBAL_CTRL2_FS] = 0;
+	GlobalPara->Reserve[GLOBAL_CTRL3_FS] = 0;
 
 	GlobalPara->Reserve[DISPLAY_SLEEP_TIME] = 5;
 
@@ -569,6 +571,11 @@ static void GlobalParaCheck(GlobalPara_t * GlobalPara)
 			GlobalPara->Reserve[EQ_PARA+i] = GetParaDefaultValGlobalEQ(i);
 		}
 	}
+
+	if (GlobalPara->Reserve[GLOBAL_CTRL2_FS] > 1)
+		GlobalPara->Reserve[GLOBAL_CTRL2_FS] = 0;
+	if (GlobalPara->Reserve[GLOBAL_CTRL3_FS] > 1)
+		GlobalPara->Reserve[GLOBAL_CTRL3_FS] = 0;
 
 	if((GlobalPara->NoCAB_Isolate&0x00ff)>1)
 		GlobalPara->NoCAB_Isolate &= 0xff00;
@@ -2574,6 +2581,10 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 			ExtSlotsRefreshFlagsAndCrc(&s_cur_ext_slots);
 			s_ext_slots_initialized = 1U;
 
+			/* CTRL 2/3 toggle states are per-session: always off on preset load. */
+			HardwareParamter.GlobalPara.Reserve[GLOBAL_CTRL2_FS] = 0;
+			HardwareParamter.GlobalPara.Reserve[GLOBAL_CTRL3_FS] = 0;
+
 			snapshot_load_for_preset(PresetNum);
 
 			SetTapTemmpoVal(HardwareParamter.PresetPara.TepTempoTime);
@@ -4426,13 +4437,49 @@ static void GlobalEQ_MCU_DSP(uint16_t para,uint16_t *val)
 	}
 }
 
+/* Champs Lab 007: replace any out-of-range Global EQ value with its default.
+ * Must run before the EQ is enabled/sent to the DSP (invalid values can
+ * underflow in the DSP EQ path and produce extreme/broken audio). */
+static void GlobalEQClingToDefaults(void)
+{
+	uint8_t i;
+	for (i = 0U; i < EQ_PARA_SIZE; i++)
+	{
+		uint16_t v = HardwareParamter.GlobalPara.Reserve[EQ_PARA + i];
+		if ((v < GetParaMinValGlobalEQ(i)) || (v > GetParaMaxValGlobalEQ(i)))
+		{
+			HardwareParamter.GlobalPara.Reserve[EQ_PARA + i] = GetParaDefaultValGlobalEQ(i);
+		}
+	}
+}
+
 uint16_t GetGlobalEQPara(uint16_t ParaNum)
 {
+	if (ParaNum >= EQ_PARA_SIZE)
+	{
+		return 0U;
+	}
 	return HardwareParamter.GlobalPara.Reserve[EQ_PARA+ParaNum];
 }
 
 void SetGlobalEQPara(uint16_t ParaNum,uint16_t val)
 {
+	uint16_t min_val;
+	uint16_t max_val;
+	if (ParaNum >= EQ_PARA_SIZE)
+	{
+		return;
+	}
+	min_val = GetParaMinValGlobalEQ(ParaNum);
+	max_val = GetParaMaxValGlobalEQ(ParaNum);
+	if (val < min_val)
+	{
+		val = min_val;
+	}
+	else if (val > max_val)
+	{
+		val = max_val;
+	}
 	HardwareParamter.GlobalPara.Reserve[EQ_PARA+ParaNum] = val;
 	GlobalSave();
 
@@ -4472,6 +4519,12 @@ void SetEQOnOff(uint16_t EQOnOff)
 	_assert_(EQOnOff<=1);
 #line 3913
 	HardwareParamter.GlobalPara.Reserve[EQ_ONOFF] = EQOnOff;	
+
+	if (EQOnOff != 0U)
+	{
+		/* Never enable the Global EQ with invalid stored values. */
+		GlobalEQClingToDefaults();
+	}
 
 	for(uint8_t i=0;i<EQ_PARA_SIZE;i++)
 	{
