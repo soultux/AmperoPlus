@@ -1390,7 +1390,7 @@ __attribute__((section("LOOP_MEMORY_SDRAM"), aligned(4)))
 static PresetExtSlots_t s_cur_ext_slots;
 static uint8_t s_ext_slots_initialized = 0U;
 
-static PresetSnapshots_t s_cur_snapshots;
+static PresetSnapshots_t s_cur_snapshots __attribute__((aligned(4)));
 static uint8_t s_active_snap = 0U;
 static uint8_t s_snapshots_initialized = 0U;
 
@@ -1925,7 +1925,14 @@ static void snapshot_resync_slot_params(uint8_t slot_idx)
 	}
 	cat = GetSlotCategory(slot_idx);
 	model = HardwareParamter.PresetPara.LoadAlgorNum[slot_idx];
-	count = GetPareNum(cat, model);
+	if ((cat >= EXT_CAT_COUNT) || (model >= AudioAlgorCun[cat]))
+	{
+		count = 0U;
+	}
+	else
+	{
+		count = GetPareNum(cat, model);
+	}
 	if (count > SNAPSHOT_PARAMS_PER_BLOCK)
 	{
 		count = SNAPSHOT_PARAMS_PER_BLOCK;
@@ -2127,7 +2134,8 @@ static uint8_t snapshot_apply_slot_to_live(uint8_t snap_idx, const SnapshotSlot_
 	{
 		uint8_t cat = GetSlotCategory(b);
 		uint16_t model = HardwareParamter.PresetPara.LoadAlgorNum[b];
-		uint16_t cnt = GetPareNum(cat, model);
+		uint16_t cnt = ((cat < EXT_CAT_COUNT) && (model < AudioAlgorCun[cat]))
+		                   ? GetPareNum(cat, model) : 0U;
 		param_counts[b] = (cnt > SNAPSHOT_PARAMS_PER_BLOCK) ? SNAPSHOT_PARAMS_PER_BLOCK : (uint8_t)cnt;
 		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
 		{

@@ -2,6 +2,7 @@
 - circuit-model drives (Green Drive / Dark Muff Lite / Treble Boost / Rodent Dist / Round Fuzz)
 - modulators engine (LFO / ENV / SEQ / ADSR + PICK trigger + additive routes).
 """
+import re
 import shutil
 import subprocess
 import tempfile
@@ -275,7 +276,65 @@ int main(void)
 '''
 
 
+def _c_array_items(text, name):
+    m = re.search(r"\b" + re.escape(name) + r"\s*\[[^\]]*\]\s*=\s*\{(.*?)\n\};", text, re.S)
+    if not m:
+        raise AssertionError(f"array {name} not found")
+    body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
+    return [x.strip() for x in body.split(",") if x.strip()]
+
+
 class TestWaveodPorts(unittest.TestCase):
+    def test_fx_metadata_tables_aligned_with_enum(self):
+        """Build 013 fix: inserting the waveod drives must APPEND to every metadata table
+        (names, counts, defaults, SyncTab/Max); otherwise selecting TS808 indexes past
+        SyncTab/Max tables in JudgeSyncProc() and hard-faults the MCU."""
+        root = REPO_ROOT
+        audio_dir = root / "MainMCU" / "Audio"
+        waveod = ["Waveod_TS808", "Waveod_Muff", "Waveod_Treble", "Waveod_Rat", "Waveod_Fuzz"]
+
+        for fn, prefix, count in (
+            ("fx1_parameters.c", "FX1", 72),
+            ("fx2_parameters.c", "FX2", 72),
+            ("fx3_mod_parameters.c", "FX3_MOD", 40),
+        ):
+            text = (audio_dir / fn).read_text(encoding="utf-8", errors="replace")
+            names = _c_array_items(text, f"{prefix}_AlgorParaName")
+            nums = _c_array_items(text, f"{prefix}_AlgorParaNum")
+            self.assertEqual(len(names), count, f"{prefix}_AlgorParaName length")
+            self.assertEqual(len(nums), count, f"{prefix}_AlgorParaNum length")
+            base = count - 5
+            name_suffix = "ParaName" if prefix == "FX3_MOD" else "Name"
+            for k, w in enumerate(waveod):
+                self.assertEqual(names[base + k], f"{prefix}_{w}_{name_suffix}")
+                self.assertEqual(nums[base + k], f"{prefix}_GET_PARA_NUM({prefix}_{w}_{name_suffix})")
+            if prefix != "FX3_MOD":
+                self.assertEqual(names[count - 6], f"{prefix}_Z_RackComp_Name")
+            else:
+                self.assertEqual(names[count - 6], "FX3_MOD_Z_Vibrato_ParaName")
+
+        defaults = (audio_dir / "effect_parameter_defaults.c").read_text(encoding="utf-8", errors="replace")
+        for arr, count in (("FX1_ParaDefaultValue", 72), ("FX2_ParaDefaultValue", 72), ("FX3_ParaDefaultValue", 40)):
+            items = _c_array_items(defaults, arr)
+            self.assertEqual(len(items), count, f"{arr} length")
+            self.assertEqual(items[count - 5], f"{arr[:-len('ParaDefaultValue')]}Waveod_TS808_ParaDefaultValue")
+        self.assertEqual(_c_array_items(defaults, "FX1_ParaDefaultValue")[66], "FX1_Z_RackComp_ParaDefaultValue")
+        self.assertEqual(_c_array_items(defaults, "FX2_ParaDefaultValue")[66], "FX2_Z_RackComp_ParaDefaultValue")
+        self.assertEqual(_c_array_items(defaults, "FX3_ParaDefaultValue")[34], "FX3_Z_Vibrato_ParaDefaultValue")
+
+        sync = (audio_dir / "SyncTab.c").read_text(encoding="utf-8", errors="replace")
+        for prefix, count in (("FX1", 72), ("FX2", 72), ("FX3", 40)):
+            st = _c_array_items(sync, f"{prefix}_SyncTab")
+            mx = _c_array_items(sync, f"{prefix}_Max")
+            self.assertEqual(len(st), count, f"{prefix}_SyncTab length")
+            self.assertEqual(len(mx), count, f"{prefix}_Max length")
+            for k in range(5):
+                self.assertTrue(st[count - 5 + k].startswith(f"{prefix}_Waveod_"), st[count - 5 + k])
+                self.assertTrue(mx[count - 5 + k].startswith(f"{prefix}_Waveod_"), mx[count - 5 + k])
+        self.assertEqual(_c_array_items(sync, "FX1_SyncTab")[66], "FX1_Z_RackComp_SyncTab")
+        self.assertEqual(_c_array_items(sync, "FX2_SyncTab")[66], "FX2_Z_RackComp_SyncTab")
+        self.assertEqual(_c_array_items(sync, "FX3_SyncTab")[34], "FX3_Z_Vibrato")
+
     def _compile_and_run(self, name, harness_text, extra_sources):
         cc = shutil.which("cc") or shutil.which("gcc")
         if not cc:

@@ -2,14 +2,21 @@
 
 Branch: `champs-lab-build013-rc` (base `champs-lab-build012-rc`). `main` intocada.
 
+## Correção B013b (freeze ao selecionar TS808 / drives waveod)
+
+- **Causa raiz confirmada**: ao inserir os 5 drives waveod em FX1/FX2/FX3, as tabelas de metadados foram sobrescritas em vez de acrescidas: `SyncTab.c` (`FX1/FX2/FX3_SyncTab` e `FX1/FX2/FX3_Max`) ficou com 67/67/35 entradas, sem os 5 novos modelos; os arrays de nomes/contagens/defaults também tinham perdido `Z_RackComp` (FX1/FX2) e `Z_Vibrato` (FX3). Ao selecionar TS808 (índice 67 em FX1/FX2 ou 35 em FX3), `SetAlgor()` chamava `ReturnPara()` → `JudgeSyncProc()`, que lia `SyncTab[cat][67/35]` fora do array e desreferenciava ponteiro inválido (hardfault/freeze do MCU). O mesmo valia para Muff/Treble/RAT/Fuzz.
+- **Correção**: entradas `Z_RackComp`/`Z_Vibrato` repostas e os 5 drives acrescentados ao final de nomes, contagens, defaults, `SyncTab` e `Max`; contagens de modelos no `MidiMapping.h` atualizadas (FX1/FX2=72, FX3=40); `snapshot_resync_slot_params()` e `snapshot_apply_slot_to_live()` com guarda de modelo/categoria inválidos; `s_cur_snapshots` alinhado a 4 bytes.
+- **Teste de regressão**: `test_fx_metadata_tables_aligned_with_enum` compara comprimento e posição das entradas em todas as tabelas.
+
 ## Firmware para gravar
 
-- Arquivo: `Tools/Output/Ampero_Mini_ChampsLab_Build013.bin`
-- Cópia para gravar: `C:\Users\wilson.baiao\Downloads\Ampero_Mini_ChampsLab_Build013.bin`
-- Tamanho: 7.874.280 bytes
-- SHA-256: `e23bbcb0edbfb3110206f3f197530dd64f0a026ca5aa62c7b3e20476357390f1`
-- Identificação na pedal: **V2.2 ChampsLab B013** (splash + Global > About)
-- Build limpo: 0 warnings / 0 erros; testes host: **49/49 OK** (inclui testes novos dos drives e do motor de moduladores).
+- Arquivo: `Tools/Output/Ampero_Mini_ChampsLab_Build013b.bin`
+- Cópia para gravar: `C:\Users\wilson.baiao\Downloads\Ampero_Mini_ChampsLab_Build013b.bin`
+- Tamanho: 7.874.688 bytes
+- SHA-256: `ff99eb5ad54d7052235a3eb88e4011f02f33621190358b5943451375fa90ec0c`
+- Identificação na pedal: **V2.2 ChampsLab B013b** (splash + Global > About)
+- Build limpo: 0 warnings / 0 erros; testes host: 50/50 OK.
+- Build B013 original (substituído): 7.874.280 bytes, SHA-256 `e23bbcb0edbfb3110206f3f197530dd64f0a026ca5aa62c7b3e20476357390f1`.
 
 ## O que entrou (top 3 do estudo do waveod)
 
