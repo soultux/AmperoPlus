@@ -6,19 +6,21 @@
 #ifndef __MEMORY_ALLOCATION_H
 #define __MEMORY_ALLOCATION_H
 #define VORT_ROM_SIZE				(1*1024)
-/* Build 014: legacy ADSP blobs occupy at most 17.8/17.8/18.1/4.7/8.9/10.6/11.3/20.2 KB
- * (FX1/FX2/AMP/NR/EQ/FX3/DLY/REVB, from _acADSP_Algor); reclaimed ITCM slack is moved
- * to FIRMWARE_ROM so native effects (Morning Glory, Polytune, NAM) fit. */
-#define Firmware_ROM_OC_SIZE		((191*1024))
-#define FX1_ROM_OC_SIZE				((20*1024))
-#define FX2_DRV_ROM_OC_SIZE			((20*1024))
-#define AMP_ROM_OC_SIZE				((22*1024))
-#define NR_ROM_OC_SIZE				((6*1024))
+/* Prebuilt legacy ADSP blobs in _acADSP_Algor hold absolute ITCM entry addresses
+ * (e.g. FX1 at 0x23800, FX2 at 0x29C00, ...). These ITCM region bases must stay
+ * byte-identical to stock or every legacy effect (and algorithm_list_load at boot)
+ * jumps into the wrong code. Fit new native code inside the 141 KB FIRMWARE_ROM
+ * by compiling cold/large native effects with -Os instead of moving these regions. */
+#define Firmware_ROM_OC_SIZE		((143*1024)-(2*1024))
+#define FX1_ROM_OC_SIZE				((25*1024))
+#define FX2_DRV_ROM_OC_SIZE			((25*1024))
+#define AMP_ROM_OC_SIZE				((30*1024)+(2*1024))
+#define NR_ROM_OC_SIZE				((13*1024))
 #define IR_CAB_ROM_OC_SIZE			((1*1024))
-#define EQ_ROM_OC_SIZE				((10*1024))
-#define FX3_MOD_ROM_OC_SIZE			((12*1024))
-#define DLY_ROM_OC_SIZE				((12*1024))
-#define REVB_ROM_OC_SIZE			((22*1024))
+#define EQ_ROM_OC_SIZE				((19*1024))
+#define FX3_MOD_ROM_OC_SIZE			((20*1024))
+#define DLY_ROM_OC_SIZE				((15*1024))
+#define REVB_ROM_OC_SIZE			((25*1024))
 #define DRUM_ROM_OC_SIZE			((1*1024))
 #define LOOP_ROM_OC_SIZE			((1*1024))
 #define Tuner_ROM_OC_SIZE			((1*1024))

@@ -262,6 +262,29 @@ class TestConfigGuards(unittest.TestCase):
             self.assertLessEqual(mn, mx, f"param {i}: min > max")
             self.assertTrue(mn <= df <= mx, f"param {i}: default {df} outside [{mn}, {mx}]")
 
+    def test_legacy_itcm_layout_matches_prebuilt_blobs(self):
+        """Build 018: ADSP_Algor legacy blobs contain absolute ITCM entry addresses.
+        The ITCM region bases after FIRMWARE_ROM must stay identical to stock."""
+        hdr = (REPO_ROOT / "MainDSP" / "Project" / "Memory" / "memory_layout.h").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        expected = {
+            "Firmware_ROM_OC_SIZE": "((143*1024)-(2*1024))",
+            "FX1_ROM_OC_SIZE": "((25*1024))",
+            "FX2_DRV_ROM_OC_SIZE": "((25*1024))",
+            "AMP_ROM_OC_SIZE": "((30*1024)+(2*1024))",
+            "NR_ROM_OC_SIZE": "((13*1024))",
+            "IR_CAB_ROM_OC_SIZE": "((1*1024))",
+            "EQ_ROM_OC_SIZE": "((19*1024))",
+            "FX3_MOD_ROM_OC_SIZE": "((20*1024))",
+            "DLY_ROM_OC_SIZE": "((15*1024))",
+            "REVB_ROM_OC_SIZE": "((25*1024))",
+        }
+        for name, expr in expected.items():
+            m = re.search(r"#define\s+" + name + r"\s+(.+)", hdr)
+            self.assertIsNotNone(m, name)
+            self.assertEqual(m.group(1).strip(), expr, name)
+
     def test_ampero_plus_branding_guards(self):
         """Build 016: public firmware identity is Ampero+ (no 'Mini' in USB/version/file names);
         the FRMW package model tag stays 'Ampero Mini' for stock updater compatibility."""
@@ -269,7 +292,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B017")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B018")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
