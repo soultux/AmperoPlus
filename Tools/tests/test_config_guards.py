@@ -292,7 +292,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B018")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B019")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -333,6 +333,24 @@ class TestConfigGuards(unittest.TestCase):
         self.assertIn('if (skin_type == 0U)\n\t{\n\t\treturn "Ampero+";', glob)
         audio = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("GlobalPara->Reserve[GLOBAL_SKINTYPE] = 0;", audio)
+
+        # Build 019: snapshot selection uses the cyan primary highlight (not amber).
+        snap_home = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "preset_home_screen.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        m = re.search(r"static int _DrawSkinFlex_SNAPBTN\(.*?\n\}", snap_home, re.S)
+        self.assertIsNotNone(m)
+        self.assertIn("COLOR_BTN1_PRESSED", m.group(0))
+        self.assertNotIn("COLOR_BTN2_PRESSED", m.group(0))
+        m = re.search(r"static void UpdateSnapshotPills\(.*?\n\}", snap_home, re.S)
+        self.assertIsNotNone(m)
+        self.assertIn("COLOR_BTN1_PRESSED", m.group(0))
+        self.assertNotIn("COLOR_BTN2_PRESSED", m.group(0))
+        snap_menu = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "snapshot_menu.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("COLOR_BTN1_PRESSED", snap_menu)
+        self.assertNotIn("COLOR_BTN2_PRESSED", snap_menu)
 
 
 if __name__ == "__main__":

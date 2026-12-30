@@ -865,12 +865,12 @@ static int _DrawSkinFlex_SNAPBTN(const WIDGET_ITEM_DRAW_INFO * pDrawItemInfo)
 	case WIDGET_ITEM_DRAW_BACKGROUND:
 	{
 		uint8_t is_active = (BUTTON_GetBkColor(pDrawItemInfo->hWin, BUTTON_CI_UNPRESSED)
-		                     == SetUserColor(COLOR_BTN2_PRESSED)) ? 1U : 0U;
+		                     == SetUserColor(COLOR_BTN1_PRESSED)) ? 1U : 0U;
 		uint8_t is_pressed = BUTTON_IsPressed(pDrawItemInfo->hWin) ? 1U : 0U;
 		GUI_SetColor(SetUserColor(COLOR_BK));
 		GUI_FillRect(pDrawItemInfo->x0, pDrawItemInfo->y0, pDrawItemInfo->x1, pDrawItemInfo->y1);
 		GUI_SetColor((is_pressed || is_active)
-		             ? SetUserColor(COLOR_BTN2_PRESSED)
+		             ? SetUserColor(COLOR_BTN1_PRESSED)
 		             : SetUserColor(COLOR_PRSET_SLIDER_BKCOLOR));
 		GUI_FillRoundedRect(pDrawItemInfo->x0 + 1, pDrawItemInfo->y0 + 1,
 		                    pDrawItemInfo->x1 - 1, pDrawItemInfo->y1 - 1, 5);
@@ -887,7 +887,7 @@ static int _DrawSkinFlex_SNAPBTN(const WIDGET_ITEM_DRAW_INFO * pDrawItemInfo)
 		char acBuffer[16];
 		GUI_RECT Rect;
 		uint8_t is_active = (BUTTON_GetBkColor(pDrawItemInfo->hWin, BUTTON_CI_UNPRESSED)
-		                     == SetUserColor(COLOR_BTN2_PRESSED)) ? 1U : 0U;
+		                     == SetUserColor(COLOR_BTN1_PRESSED)) ? 1U : 0U;
 		uint8_t is_pressed = BUTTON_IsPressed(pDrawItemInfo->hWin) ? 1U : 0U;
 		BUTTON_GetText(pDrawItemInfo->hWin, acBuffer, sizeof(acBuffer));
 		GUI_SetFont(BUTTON_GetFont(pDrawItemInfo->hWin));
@@ -928,14 +928,14 @@ static void UpdateSnapshotPills(WM_HWIN hWin, uint8_t force)
 		BUTTON_SetSkin(hBtn, _DrawSkinFlex_SNAPBTN);
 		if (i == active)
 		{
-			BUTTON_SetBkColor(hBtn, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_BTN2_PRESSED));
-			BUTTON_SetBkColor(hBtn, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN2_PRESSED));
+			BUTTON_SetBkColor(hBtn, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_BTN1_PRESSED));
+			BUTTON_SetBkColor(hBtn, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN1_PRESSED));
 			BUTTON_SetTextColor(hBtn, 0, GUI_WHITE);
 		}
 		else
 		{
 			BUTTON_SetBkColor(hBtn, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_PRSET_SLIDER_BKCOLOR));
-			BUTTON_SetBkColor(hBtn, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN2_PRESSED));
+			BUTTON_SetBkColor(hBtn, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN1_PRESSED));
 			BUTTON_SetTextColor(hBtn, 0, SetUserColor(COLOR_TEXT_LIGHT));
 		}
 		WM_InvalidateWindow(hBtn);

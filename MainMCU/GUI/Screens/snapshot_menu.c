@@ -59,8 +59,8 @@ static void SnapMenuRefresh(WM_HWIN hWin)
 		{
 			buf[0] = 'S'; buf[1] = (char)('1' + i); buf[2] = ' '; buf[3] = 'S'; buf[4] = 'R'; buf[5] = 'C'; buf[6] = '\0';
 			BUTTON_SetText(hItem, buf);
-			BUTTON_SetBkColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_BTN2_PRESSED));
-			BUTTON_SetBkColor(hItem, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN2_PRESSED));
+			BUTTON_SetBkColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_BTN1_PRESSED));
+			BUTTON_SetBkColor(hItem, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN1_PRESSED));
 		}
 		else
 		{
@@ -75,7 +75,7 @@ static void SnapMenuRefresh(WM_HWIN hWin)
 			}
 			BUTTON_SetText(hItem, buf);
 			BUTTON_SetBkColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_PRSET_SLIDER_BKCOLOR));
-			BUTTON_SetBkColor(hItem, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN2_PRESSED));
+			BUTTON_SetBkColor(hItem, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN1_PRESSED));
 		}
 		WM_InvalidateWindow(hItem);
 	}
@@ -90,7 +90,7 @@ static void SnapMenuRefresh(WM_HWIN hWin)
 	if (SnapshotGetEditAll() != 0U)
 	{
 		strcpy(buf, "EDIT ALL: ON");
-		BUTTON_SetBkColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_BTN2_PRESSED));
+		BUTTON_SetBkColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_BTN1_PRESSED));
 	}
 	else
 	{
@@ -152,7 +152,7 @@ static void _cbSnapMenu(WM_MESSAGE *pMsg)
 		BUTTON_SetTextColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_TEXT_LIGHT));
 		BUTTON_SetTextColor(hItem, BUTTON_CI_PRESSED, GUI_WHITE);
 		BUTTON_SetBkColor(hItem, BUTTON_CI_UNPRESSED, SetUserColor(COLOR_PRSET_SLIDER_BKCOLOR));
-		BUTTON_SetBkColor(hItem, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN2_PRESSED));
+		BUTTON_SetBkColor(hItem, BUTTON_CI_PRESSED, SetUserColor(COLOR_BTN1_PRESSED));
 
 		SnapMenuRefresh(pMsg->hWin);
 		break;
