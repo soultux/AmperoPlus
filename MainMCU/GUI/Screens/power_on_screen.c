@@ -26,8 +26,8 @@ static void DrawCustomSplashLabel(void)
 {
 	GUI_SetTextMode(GUI_TM_TRANS);
 	GUI_SetFont(&GUI_Fontmp100ENCNRegular30);
-	GUI_SetColor(0x00C8C8C8);
-	GUI_DispStringHCenterAt("Custom Firmware " VERSIONS, 400, 415);
+	GUI_SetColor(0x00A9B8CC);
+	GUI_DispStringHCenterAt(DISPLAY_VERSIONS, 400, 417);
 }
 
 void GIF_Frame(void)

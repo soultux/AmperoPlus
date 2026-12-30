@@ -20,7 +20,7 @@
 
 #if(DEV_TYPE == DEV_TYPE_AMPERO_MINI)
 #define VERSIONS "V2.2"
-#define DISPLAY_VERSIONS "V2.2 ChampsLab B010"
+#define DISPLAY_VERSIONS "V2.2 ChampsLab B011"
 #define TOUCH_MOVE_FUNC 1
 #endif
 
