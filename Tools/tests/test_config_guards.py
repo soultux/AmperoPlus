@@ -66,6 +66,59 @@ class TestConfigGuards(unittest.TestCase):
                     offenders.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {line.strip()}")
         self.assertEqual([], offenders, "unresolved slot-as-category query calls:\n" + "\n".join(offenders))
 
+    def test_edit1_nr_swipelist_scroll_guard(self):
+        """Regression for the NR edit freeze (Build 009).
+
+        NR is the only effect category with fewer than 4 models (3 items, 3 * 60 px
+        = 180 px) than the SWIPELIST view height (233 px). emWin's
+        SWIPELIST_SetScrollPos() clamps Pos to (view_height - content_height), which
+        becomes POSITIVE (53) when content is shorter than the view; _CalcVisibleItems()
+        then loops forever in _OnPaint() (Pos + item_y > 0 while FirstVisible == 0)
+        and freezes the UI. So Edit1PopulateSwipeList() must only scroll lists with
+        >= 4 items and must never call SWIPELIST_SetScrollPos(hItem, 0).
+        """
+        src = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "preset_edit_screen.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        m = re.search(r"static void Edit1PopulateSwipeList\(.*?\n\}", src, re.S)
+        self.assertIsNotNone(m, "Edit1PopulateSwipeList not found")
+        body = re.sub(r"/\*.*?\*/", "", m.group(0), flags=re.S)
+        body = re.sub(r"//[^\n]*", "", body)
+        self.assertNotIn("SWIPELIST_SetScrollPos(hItem, 0)", body)
+        self.assertRegex(
+            body,
+            r"if\s*\(\(algorCun\[edit_cat\]\)\s*>=\s*4\)\s*\{\s*SWIPELIST_SetScrollPos\(hItem, \(Algor \* 60\)\);\s*\}",
+        )
+        self.assertIn("WM_InvalidateWindow(hItem);", body)
+
+    def test_spi_touch_restore_on_all_exit_paths(self):
+        """ADSP_* transfer helpers that call StopTouchRead() must restore touch with
+        StartTouchRead() on every exit path (no early return while touch is stopped)."""
+        src = (REPO_ROOT / "MainMCU" / "Audio" / "dsp_realtime_control.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        offenders = []
+        checked = 0
+        for m in re.finditer(r"^uint8_t\s+(ADSP_\w+)\s*\([^;]*?\)\s*\{\r?\n(.*?)^\}", src, re.S | re.M):
+            name, body = m.group(1), m.group(2)
+            if "StopTouchRead()" not in body:
+                continue
+            checked += 1
+            first_stop = body.index("StopTouchRead()")
+            tail = body[first_stop + len("StopTouchRead()"):]
+            stopped = True
+            for tok in re.finditer(r"StopTouchRead\(\)|StartTouchRead\(\)|\breturn\b", tail):
+                t = tok.group(0)
+                if t == "StopTouchRead()":
+                    stopped = True
+                elif t == "StartTouchRead()":
+                    stopped = False
+                elif stopped:
+                    offenders.append(f"{name}: return while touch stopped")
+                    break
+        self.assertGreaterEqual(checked, 10, "expected all ADSP_* touch-stop helpers to be scanned")
+        self.assertEqual([], offenders, "touch left stopped on exit:\n" + "\n".join(offenders))
+
     def test_global_eq_min_default_max_tables_are_consistent(self):
         text = GLOBAL_EQ_PARAMS_C.read_text(encoding="utf-8", errors="replace")
 

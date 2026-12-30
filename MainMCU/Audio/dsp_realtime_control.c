@@ -632,11 +632,11 @@ uint8_t ADSP_LoadIRData(uint8_t *IRData, uint32_t Size)
             SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_LOAD_IR_DATA, SPI_BUFF_LEN);
 
             if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+                goto _exit;
 
             SPI_delay(100);
             if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+                goto _exit;
 
             ack = SPI_RecPack[MIDI_HEAD_SIZE];
             if(!SPI_ParseData(SPI_RecPack, ADDR_LOAD_IR_DATA, SPI_BUFF_LEN) || !ack)
@@ -658,6 +658,7 @@ uint8_t ADSP_LoadIRData(uint8_t *IRData, uint32_t Size)
         SPI_delay(100);
     }
 
+_exit:
 	StartTouchRead();
 
     return ack;
@@ -685,11 +686,11 @@ uint8_t ADSP_ReadIRData(uint8_t *IRData, uint32_t *Size)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_READ_IR_DATA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_READ_IR_DATA, SPI_BUFF_LEN))
         {
@@ -713,6 +714,7 @@ uint8_t ADSP_ReadIRData(uint8_t *IRData, uint32_t *Size)
         SPI_delay(100);
     }
 
+_exit:
 	StartTouchRead();
 
     return ack;
@@ -748,11 +750,11 @@ uint8_t ADSP_LoadCloneData(uint8_t *CloneData, uint32_t Size)
             SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_LOAD_CLONE_DATA, SPI_BUFF_LEN);
 
             if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+                goto _exit;
 
             SPI_delay(100);
             if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+                goto _exit;
 
             ack = SPI_RecPack[MIDI_HEAD_SIZE];
             if(!SPI_ParseData(SPI_RecPack, ADDR_LOAD_CLONE_DATA, SPI_BUFF_LEN) || !ack)
@@ -774,6 +776,7 @@ uint8_t ADSP_LoadCloneData(uint8_t *CloneData, uint32_t Size)
         SPI_delay(100);
     }
 
+_exit:
 	StartTouchRead();
 
     return ack;
@@ -1041,11 +1044,11 @@ uint8_t ADSP_ReadCloneData(uint8_t *CloneData, uint32_t *Size)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_READ_CLONE_DATA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_READ_CLONE_DATA, SPI_BUFF_LEN))
         {
@@ -1069,6 +1072,7 @@ uint8_t ADSP_ReadCloneData(uint8_t *CloneData, uint32_t *Size)
         SPI_delay(100);
     }
 
+_exit:
 	StartTouchRead();
 
     return ack;
@@ -1088,11 +1092,11 @@ uint8_t ADSP_GetAlgorOFFON(__IO uint16_t *ModelOFFON)
 	StopTouchRead();
 
     if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     SPI_delay(100);
     if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     count = MIDI_HEAD_SIZE;
     if(SPI_ParseData(SPI_RecPack, ADDR_GET_ALGOR_OFFON, SPI_BUFF_LEN))
@@ -1105,11 +1109,9 @@ uint8_t ADSP_GetAlgorOFFON(__IO uint16_t *ModelOFFON)
             ModelOFFON[i] |= ((uint16_t)SPI_RecPack[count++] <<12) & 0xf000; 
         }
         ack = 1;
-
-		StartTouchRead();		
-        return ack;
     }
 
+_exit:
 	StartTouchRead();
 
     return ack;
@@ -1165,11 +1167,11 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1210,11 +1212,11 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1255,11 +1257,11 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1300,11 +1302,11 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1352,11 +1354,11 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
             SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
             if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
             SPI_delay(100);
             if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
             if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
             {
@@ -1374,6 +1376,7 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
         }
     }
 
+_exit:
 	StartTouchRead();
     return ack;
 }
@@ -1396,11 +1399,11 @@ uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData)
     SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN);
 
     if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     SPI_delay(100);
     if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     if(SPI_ParseData(SPI_RecPack, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN))
     {
@@ -1454,11 +1457,11 @@ uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData)
     SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN);
 
     if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     SPI_delay(100);
     if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     if(SPI_ParseData(SPI_RecPack, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN))
     {
@@ -1491,11 +1494,11 @@ uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData)
     SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN);
 
     if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     SPI_delay(100);
     if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     if(SPI_ParseData(SPI_RecPack, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN))
     {
@@ -1528,11 +1531,11 @@ uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData)
     SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN);
 
     if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     SPI_delay(100);
     if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
     if(SPI_ParseData(SPI_RecPack, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN))
     {
@@ -1567,11 +1570,11 @@ uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        return ack = 0;
+        goto _exit;
 
         if(SPI_ParseData(SPI_RecPack, ADDR_GET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1595,6 +1598,7 @@ uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData)
     }
     SPI_delay(100);
 
+_exit:
 	StartTouchRead();
     return ack;
 }

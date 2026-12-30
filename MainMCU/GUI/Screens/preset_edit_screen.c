@@ -1526,16 +1526,18 @@ static void Edit1PopulateSwipeList(WM_HWIN hWin, uint8_t edit_cat, uint16_t Algo
 		buff[name2_cnt] = 0;
 		SWIPELIST_AddItem(hItem, (const char *)buff, 60);
 	}
+	/* Build 009 fix: only scroll when the list can actually overflow its view.
+	 * emWin's SWIPELIST_SetScrollPos() clamps Pos to (view_height - content_height).
+	 * For NR (the only category with < 4 models: 3 * 60 = 180 px in a 233 px view)
+	 * that clamp yields a POSITIVE Pos (53). _CalcVisibleItems() then never reaches
+	 * Pos + item_y <= 0 because FirstVisible is already 0, so _OnPaint() spins
+	 * forever -> the UI freezes the moment the NR edit screen opens. Never call
+	 * SWIPELIST_SetScrollPos(hItem, 0) for a list shorter than its view. */
 	if ((algorCun[edit_cat]) >= 4)
 	{
 		SWIPELIST_SetScrollPos(hItem, (Algor * 60));
 	}
-	else
-	{
-		SWIPELIST_SetScrollPos(hItem, 0);
-	}
-	/* SWIPELIST_AddItem does not invalidate the widget, and SWIPELIST_SetScrollPos
-	 * skips invalidation when ScrollPos is unchanged (e.g. Algor == 0 or < 4 items). */
+	/* SWIPELIST_AddItem does not invalidate the widget. */
 	WM_InvalidateWindow(hItem);
 }
 

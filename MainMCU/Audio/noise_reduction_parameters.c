@@ -31,7 +31,7 @@ NR_GET_PARA_NUM(NR_NativeGate_Name),
 
 const uint8_t *GetParaNameNR(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 {
-	if(algorType == NR_ALGOR_NUM)
+	if((algorType == NR_ALGOR_NUM) && (algor < NR_ALGOR_AMOUNT) && (ParaNum < NR_AlgorParaNum[algor]))
 		return NR_AlgorParaName[algor][ParaNum];
 	else
 		return NULL;
@@ -39,7 +39,7 @@ const uint8_t *GetParaNameNR(uint16_t algorType, uint16_t algor, uint8_t ParaNum
 
 uint8_t GetPareNumNR(uint16_t algorType, uint16_t algor)
 {
-	if(algorType == NR_ALGOR_NUM)
+	if((algorType == NR_ALGOR_NUM) && (algor < NR_ALGOR_AMOUNT))
 		return NR_AlgorParaNum[algor];
 	else
 		return 0xff;
