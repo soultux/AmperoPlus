@@ -226,6 +226,9 @@ const uint8_t * const FX1_Waveod_Rat_Name[] = {
 const uint8_t * const FX1_Waveod_Fuzz_Name[] = {
 (uint8_t*)"Fuzz",(uint8_t*)"Volume",(uint8_t*)"Quality"
 };
+const uint8_t * const FX1_Waveod_Morning_Name[] = {
+(uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level",(uint8_t*)"Hi Cut"
+};
 const uint8_t *const *const FX1_AlgorParaName[FX1_ALGOR_AMOUNT] = {
 	FX1_Comprosso_Name,
 	FX1_Squeezer_Name,
@@ -299,6 +302,7 @@ const uint8_t *const *const FX1_AlgorParaName[FX1_ALGOR_AMOUNT] = {
 	FX1_Waveod_Treble_Name,
 	FX1_Waveod_Rat_Name,
 	FX1_Waveod_Fuzz_Name,
+	FX1_Waveod_Morning_Name,
 };
 
 
@@ -379,6 +383,7 @@ const uint8_t FX1_AlgorParaNum[FX1_ALGOR_AMOUNT] = {
 	FX1_GET_PARA_NUM(FX1_Waveod_Treble_Name),
 	FX1_GET_PARA_NUM(FX1_Waveod_Rat_Name),
 	FX1_GET_PARA_NUM(FX1_Waveod_Fuzz_Name),
+	FX1_GET_PARA_NUM(FX1_Waveod_Morning_Name),
 };
 
 
@@ -608,6 +613,9 @@ uint8_t *GetParaValDisplayFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint16_t)(FX1_TYPE_Waveod_Fuzz))<<8) | ((uint16_t)(3-1))):
 			StrCopy(paraNameFX1, (uint8_t*)((val >= 50) ? "4x" : "2x"));
 			break;
+		case ((((uint16_t)(FX1_TYPE_Waveod_Morning))<<8) | ((uint16_t)(4-1))):
+			StrCopy(paraNameFX1, (uint8_t*)((val >= 1) ? "On" : "Off"));
+			break;
 		default:
 			ValToStr6(val, paraNameFX1);
 	}
@@ -729,6 +737,9 @@ uint32_t GetParaMaxValFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 		case ((((uint16_t)(FX1_TYPE_Z_RackComp))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX1_TYPE_Z_RackComp))<<8) | ((uint16_t)(4-1))):
 			MaxVal = 9;
+			break;
+		case ((((uint16_t)(FX1_TYPE_Waveod_Morning))<<8) | ((uint16_t)(4-1))):
+			MaxVal = 1;
 			break;
 		default:
 			MaxVal = 100;
@@ -889,6 +900,10 @@ const uint8_t *GetAlgorNameFX1(uint16_t algorType, uint16_t algor)
 		else if(algor == FX1_TYPE_Waveod_Fuzz)
 		{
 			return (const uint8_t *)"Fuzz Ckt";
+		}
+		else if(algor == FX1_TYPE_Waveod_Morning)
+		{
+			return (const uint8_t *)"Morning Glory";
 		}
 		else
 		{

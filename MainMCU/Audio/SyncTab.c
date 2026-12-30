@@ -83,6 +83,7 @@ const uint8_t FX1_Waveod_Muff_SyncTab[] = {0, 0, 0};
 const uint8_t FX1_Waveod_Treble_SyncTab[] = {0};
 const uint8_t FX1_Waveod_Rat_SyncTab[] = {0, 0, 0, 0};
 const uint8_t FX1_Waveod_Fuzz_SyncTab[] = {0, 0, 0};
+const uint8_t FX1_Waveod_Morning_SyncTab[] = {0, 0, 0, 0};
 
 const uint8_t *FX1_SyncTab[] = {
 	FX1_Comprosso_SyncTab,
@@ -157,6 +158,7 @@ const uint8_t *FX1_SyncTab[] = {
 	FX1_Waveod_Treble_SyncTab,
 	FX1_Waveod_Rat_SyncTab,
 	FX1_Waveod_Fuzz_SyncTab,
+	FX1_Waveod_Morning_SyncTab,
 };
 
 const uint16_t FX1_Comprosso_Max[] = {100, 100};
@@ -237,6 +239,7 @@ const uint16_t FX1_Waveod_Muff_Max[] = {100, 100, 100};
 const uint16_t FX1_Waveod_Treble_Max[] = {100};
 const uint16_t FX1_Waveod_Rat_Max[] = {100, 100, 100, 100};
 const uint16_t FX1_Waveod_Fuzz_Max[] = {100, 100, 100};
+const uint16_t FX1_Waveod_Morning_Max[] = {100, 100, 100, 1};
 
 const uint16_t *FX1_Max[] = {
 	FX1_Comprosso_Max,
@@ -311,6 +314,7 @@ const uint16_t *FX1_Max[] = {
 	FX1_Waveod_Treble_Max,
 	FX1_Waveod_Rat_Max,
 	FX1_Waveod_Fuzz_Max,
+	FX1_Waveod_Morning_Max,
 };
 
 const uint8_t FX2_Green_Drive_SyncTab[] = {0, 0, 0};
@@ -391,6 +395,7 @@ const uint8_t FX2_Waveod_Muff_SyncTab[] = {0, 0, 0};
 const uint8_t FX2_Waveod_Treble_SyncTab[] = {0};
 const uint8_t FX2_Waveod_Rat_SyncTab[] = {0, 0, 0, 0};
 const uint8_t FX2_Waveod_Fuzz_SyncTab[] = {0, 0, 0};
+const uint8_t FX2_Waveod_Morning_SyncTab[] = {0, 0, 0, 0};
 
 const uint8_t *FX2_SyncTab[] = {
 	FX2_Green_Drive_SyncTab,
@@ -465,6 +470,7 @@ const uint8_t *FX2_SyncTab[] = {
 	FX2_Waveod_Treble_SyncTab,
 	FX2_Waveod_Rat_SyncTab,
 	FX2_Waveod_Fuzz_SyncTab,
+	FX2_Waveod_Morning_SyncTab,
 };
 
 const uint16_t FX2_Green_Drive_Max[] = {100, 100, 100};
@@ -545,6 +551,7 @@ const uint16_t FX2_Waveod_Muff_Max[] = {100, 100, 100};
 const uint16_t FX2_Waveod_Treble_Max[] = {100};
 const uint16_t FX2_Waveod_Rat_Max[] = {100, 100, 100, 100};
 const uint16_t FX2_Waveod_Fuzz_Max[] = {100, 100, 100};
+const uint16_t FX2_Waveod_Morning_Max[] = {100, 100, 100, 1};
 
 const uint16_t *FX2_Max[] = {
 	FX2_Green_Drive_Max,
@@ -619,6 +626,7 @@ const uint16_t *FX2_Max[] = {
 	FX2_Waveod_Treble_Max,
 	FX2_Waveod_Rat_Max,
 	FX2_Waveod_Fuzz_Max,
+	FX2_Waveod_Morning_Max,
 };
 const uint8_t FX3_Aozora_Chorus[] = {0, 0, 0, 2};
 const uint8_t FX3_Grand_Choruium[] = {0, 0, 0, 2};
@@ -661,6 +669,7 @@ const uint8_t FX3_Waveod_Muff[] = {0, 0, 0};
 const uint8_t FX3_Waveod_Treble[] = {0};
 const uint8_t FX3_Waveod_Rat[] = {0, 0, 0, 0};
 const uint8_t FX3_Waveod_Fuzz[] = {0, 0, 0};
+const uint8_t FX3_Waveod_Morning[] = {0, 0, 0, 0};
 
 const uint8_t *FX3_SyncTab[] = {
 	FX3_Aozora_Chorus,
@@ -703,6 +712,7 @@ const uint8_t *FX3_SyncTab[] = {
 	FX3_Waveod_Treble,
 	FX3_Waveod_Rat,
 	FX3_Waveod_Fuzz,
+	FX3_Waveod_Morning,
 };
 
 const uint16_t FX3_Aozora_Chorus_Max[] = {100, 100, 100, 1};
@@ -746,6 +756,7 @@ const uint16_t FX3_Waveod_Muff_Max[] = {100, 100, 100};
 const uint16_t FX3_Waveod_Treble_Max[] = {100};
 const uint16_t FX3_Waveod_Rat_Max[] = {100, 100, 100, 100};
 const uint16_t FX3_Waveod_Fuzz_Max[] = {100, 100, 100};
+const uint16_t FX3_Waveod_Morning_Max[] = {100, 100, 100, 1};
 
 const uint16_t *FX3_Max[] = {
 	FX3_Aozora_Chorus_Max,
@@ -788,6 +799,7 @@ const uint16_t *FX3_Max[] = {
 	FX3_Waveod_Treble_Max,
 	FX3_Waveod_Rat_Max,
 	FX3_Waveod_Fuzz_Max,
+	FX3_Waveod_Morning_Max,
 };
 
 const uint8_t Delay_Sweetie[] = {0, 0, 0, 3, 0};

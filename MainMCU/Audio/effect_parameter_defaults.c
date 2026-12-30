@@ -85,6 +85,7 @@ const uint16_t FX1_Waveod_Muff_ParaDefaultValue[] = {70,40,50};
 const uint16_t FX1_Waveod_Treble_ParaDefaultValue[] = {70};
 const uint16_t FX1_Waveod_Rat_ParaDefaultValue[] = {50,30,50,0};
 const uint16_t FX1_Waveod_Fuzz_ParaDefaultValue[] = {100,50,0};
+const uint16_t FX1_Waveod_Morning_ParaDefaultValue[] = {35,50,50,0};
 const uint16_t * const FX1_ParaDefaultValue[]={
 	FX1_Comprosso_ParaDefaultValue,
 	FX1_Squeezer_ParaDefaultValue,
@@ -164,6 +165,7 @@ const uint16_t * const FX1_ParaDefaultValue[]={
 	FX1_Waveod_Treble_ParaDefaultValue,
 	FX1_Waveod_Rat_ParaDefaultValue,
 	FX1_Waveod_Fuzz_ParaDefaultValue,
+	FX1_Waveod_Morning_ParaDefaultValue,
 };
 
 
@@ -247,6 +249,7 @@ const uint16_t FX2_Waveod_Muff_ParaDefaultValue[] = {70,40,50};
 const uint16_t FX2_Waveod_Treble_ParaDefaultValue[] = {70};
 const uint16_t FX2_Waveod_Rat_ParaDefaultValue[] = {50,30,50,0};
 const uint16_t FX2_Waveod_Fuzz_ParaDefaultValue[] = {100,50,0};
+const uint16_t FX2_Waveod_Morning_ParaDefaultValue[] = {35,50,50,0};
 const uint16_t *const FX2_ParaDefaultValue[] = {
 	FX2_Green_Drive_ParaDefaultValue,
 	FX2_Super_Drive_ParaDefaultValue,
@@ -325,6 +328,7 @@ const uint16_t *const FX2_ParaDefaultValue[] = {
 	FX2_Waveod_Treble_ParaDefaultValue,
 	FX2_Waveod_Rat_ParaDefaultValue,
 	FX2_Waveod_Fuzz_ParaDefaultValue,
+	FX2_Waveod_Morning_ParaDefaultValue,
 };
 
 
@@ -691,6 +695,7 @@ const uint16_t FX3_Waveod_Muff_ParaDefaultValue[] = {70,40,50};
 const uint16_t FX3_Waveod_Treble_ParaDefaultValue[] = {70};
 const uint16_t FX3_Waveod_Rat_ParaDefaultValue[] = {50,30,50,0};
 const uint16_t FX3_Waveod_Fuzz_ParaDefaultValue[] = {100,50,0};
+const uint16_t FX3_Waveod_Morning_ParaDefaultValue[] = {35,50,50,0};
 const uint16_t *const FX3_ParaDefaultValue[] = {
 	FX3_Aozora_Chorus_ParaDefaultValue,
 	FX3_Grand_Choruium_ParaDefaultValue,
@@ -733,6 +738,7 @@ const uint16_t *const FX3_ParaDefaultValue[] = {
 	FX3_Waveod_Treble_ParaDefaultValue,
 	FX3_Waveod_Rat_ParaDefaultValue,
 	FX3_Waveod_Fuzz_ParaDefaultValue,
+	FX3_Waveod_Morning_ParaDefaultValue,
 };
 
 

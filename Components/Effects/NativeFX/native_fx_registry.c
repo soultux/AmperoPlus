@@ -189,6 +189,12 @@ static const EffectVTable_t s_native_fx_table[] = {
 	},
 	/* waveod circuit drive */
 	{
+		EXT_CAT_FX1, FX1_NATIVE_WAVEOD_MORNING_ID,
+		(uint32_t)sizeof(WaveodMorningState_t), (uint32_t)sizeof(dk_work), 14U,
+		waveod_morning_init, waveod_morning_process, waveod_morning_poll
+	},
+	/* waveod circuit drive */
+	{
 		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_TS808_ID,
 		(uint32_t)sizeof(WaveodGreenState_t), (uint32_t)sizeof(dk_work), 13U,
 		waveod_green_init, waveod_green_process, waveod_green_poll
@@ -219,6 +225,12 @@ static const EffectVTable_t s_native_fx_table[] = {
 	},
 	/* waveod circuit drive */
 	{
+		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_MORNING_ID,
+		(uint32_t)sizeof(WaveodMorningState_t), (uint32_t)sizeof(dk_work), 14U,
+		waveod_morning_init, waveod_morning_process, waveod_morning_poll
+	},
+	/* waveod circuit drive */
+	{
 		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_TS808_ID,
 		(uint32_t)sizeof(WaveodGreenState_t), (uint32_t)sizeof(dk_work), 13U,
 		waveod_green_init, waveod_green_process, waveod_green_poll
@@ -246,6 +258,12 @@ static const EffectVTable_t s_native_fx_table[] = {
 		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_FUZZ_ID,
 		(uint32_t)sizeof(WaveodFuzzState_t), (uint32_t)sizeof(dk_work), 21U,
 		waveod_fuzz_init, waveod_fuzz_process, waveod_fuzz_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_MORNING_ID,
+		(uint32_t)sizeof(WaveodMorningState_t), (uint32_t)sizeof(dk_work), 14U,
+		waveod_morning_init, waveod_morning_process, waveod_morning_poll
 	},
 	/* NR: Native Noise Gate */
 	{

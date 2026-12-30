@@ -905,6 +905,11 @@
               <FilePath>..\..\Components\Effects\Custom\waveod\round_fuzz.c</FilePath>
             </File>
             <File>
+              <FileName>morning_glory.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\morning_glory.c</FilePath>
+            </File>
+            <File>
               <FileName>modulators_engine.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\modulators_engine.c</FilePath>

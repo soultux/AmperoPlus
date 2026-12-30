@@ -128,6 +128,9 @@ const uint8_t * FX3_MOD_Waveod_Rat_ParaName[] = {
 const uint8_t * FX3_MOD_Waveod_Fuzz_ParaName[] = {
 (uint8_t*)"Fuzz",(uint8_t*)"Volume",(uint8_t*)"Quality"
 };
+const uint8_t * FX3_MOD_Waveod_Morning_ParaName[] = {
+(uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level",(uint8_t*)"Hi Cut"
+};
 const uint8_t **FX3_MOD_AlgorParaName[FX3_MOD_ALGOR_AMOUNT] = {
 	FX3_MOD_Aozora_Chorus_ParaName,
 	FX3_MOD_Grand_Choruium_ParaName,
@@ -169,6 +172,7 @@ const uint8_t **FX3_MOD_AlgorParaName[FX3_MOD_ALGOR_AMOUNT] = {
 	FX3_MOD_Waveod_Treble_ParaName,
 	FX3_MOD_Waveod_Rat_ParaName,
 	FX3_MOD_Waveod_Fuzz_ParaName,
+	FX3_MOD_Waveod_Morning_ParaName,
 };
 
 
@@ -215,6 +219,7 @@ const uint8_t FX3_MOD_AlgorParaNum[FX3_MOD_ALGOR_AMOUNT] = {
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Treble_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Rat_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Fuzz_ParaName),
+	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Morning_ParaName),
 };
 
 
@@ -461,6 +466,9 @@ uint8_t *GetParaValDisplayFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t Pa
 		case ((((uint16_t)(FX3_TYPE_Waveod_Fuzz))<<8) | ((uint16_t)(3-1))):
 			StrCopy(paraNameFX3_MOD, (uint8_t*)((val >= 50) ? "4x" : "2x"));
 			break;
+		case ((((uint16_t)(FX3_TYPE_Waveod_Morning))<<8) | ((uint16_t)(4-1))):
+			StrCopy(paraNameFX3_MOD, (uint8_t*)((val >= 1) ? "On" : "Off"));
+			break;
 		default:
 			ValToStr6(val, paraNameFX3_MOD);
 	}
@@ -576,6 +584,9 @@ uint32_t GetParaMaxValFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint16_t)(FX3_TYPE_Z_Vibrato))<<8) | ((uint16_t)(5-1))):
 			MaxVal = 150;
 			break;
+		case ((((uint16_t)(FX3_TYPE_Waveod_Morning))<<8) | ((uint16_t)(4-1))):
+			MaxVal = 1;
+			break;
 		default:
 			MaxVal = 100;
 	}
@@ -624,6 +635,7 @@ const uint8_t *FX3_AlgorName[FX3_MOD_ALGOR_AMOUNT] = {
 	(uint8_t *)"Treble Ckt",
 	(uint8_t *)"RAT Ckt",
 	(uint8_t *)"Fuzz Ckt",
+	(uint8_t *)"Morning Glory",
 };
 
 

@@ -13,6 +13,62 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EFFECTS_DIR = REPO_ROOT / "Components" / "Effects"
 WAVEOD_DIR = EFFECTS_DIR / "Custom" / "waveod"
 
+MORNING_HARNESS = r'''
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "Custom/waveod/waveod_drive.h"
+
+static unsigned char state[32768] __attribute__((aligned(8)));
+static unsigned char workmem[16384] __attribute__((aligned(8)));
+static float buf[128];
+
+int main(void)
+{
+    uint16_t k[4] = { 128, 128, 128, 0 };
+    uint16_t tap = 500;
+    uint8_t on = 1, byp = 0;
+    int b, i;
+    double rms = 0.0, peak = 0.0;
+    if (sizeof(WaveodMorningState_t) > 16U * 1024U || sizeof(dk_work) > 8192U) {
+        printf("state too large\n");
+        return 1;
+    }
+    memset(state, 0, sizeof(state));
+    memset(workmem, 0, sizeof(workmem));
+    waveod_morning_init(state, workmem, sizeof(workmem), k, &tap);
+    for (b = 0; b < 300; b++) {
+        if (b == 100) { k[3] = 1; for (i = 0; i < 6; i++) waveod_morning_poll(state, k, &tap); }
+        if (b == 180) { k[0] = 200; k[1] = 220; for (i = 0; i < 6; i++) waveod_morning_poll(state, k, &tap); }
+        for (i = 0; i < 64; i++) {
+            double ph = (double)(b * 64 + i) * 2.0 * 3.141592653589793 * 220.0 / 44100.0;
+            float x = (float)(0.35 * sin(ph));
+            buf[2 * i] = x;
+            buf[2 * i + 1] = x;
+        }
+        waveod_morning_process(state, buf, 128, k, &byp, &on, &tap, NULL);
+        for (i = 0; i < 128; i++) {
+            double v = buf[i];
+            if (!isfinite(v)) {
+                printf("NON-FINITE block %d sample %d\n", b, i);
+                return 1;
+            }
+            if (b >= 250) {
+                rms += v * v;
+                if (fabs(v) > peak) peak = fabs(v);
+            }
+        }
+    }
+    rms = sqrt(rms / (50.0 * 128.0));
+    if (!(rms > 0.001) || !(peak < 4.0)) {
+        printf("bad output rms=%g peak=%g\n", rms, peak);
+        return 1;
+    }
+    printf("MORNING_OK rms=%g peak=%g\n", rms, peak);
+    return 0;
+}
+'''
+
 DRIVE_HARNESS = r'''
 #include <math.h>
 #include <stdio.h>
@@ -291,46 +347,46 @@ class TestWaveodPorts(unittest.TestCase):
         SyncTab/Max tables in JudgeSyncProc() and hard-faults the MCU."""
         root = REPO_ROOT
         audio_dir = root / "MainMCU" / "Audio"
-        waveod = ["Waveod_TS808", "Waveod_Muff", "Waveod_Treble", "Waveod_Rat", "Waveod_Fuzz"]
+        waveod = ["Waveod_TS808", "Waveod_Muff", "Waveod_Treble", "Waveod_Rat", "Waveod_Fuzz", "Waveod_Morning"]
 
         for fn, prefix, count in (
-            ("fx1_parameters.c", "FX1", 72),
-            ("fx2_parameters.c", "FX2", 72),
-            ("fx3_mod_parameters.c", "FX3_MOD", 40),
+            ("fx1_parameters.c", "FX1", 73),
+            ("fx2_parameters.c", "FX2", 73),
+            ("fx3_mod_parameters.c", "FX3_MOD", 41),
         ):
             text = (audio_dir / fn).read_text(encoding="utf-8", errors="replace")
             names = _c_array_items(text, f"{prefix}_AlgorParaName")
             nums = _c_array_items(text, f"{prefix}_AlgorParaNum")
             self.assertEqual(len(names), count, f"{prefix}_AlgorParaName length")
             self.assertEqual(len(nums), count, f"{prefix}_AlgorParaNum length")
-            base = count - 5
+            base = count - 6
             name_suffix = "ParaName" if prefix == "FX3_MOD" else "Name"
             for k, w in enumerate(waveod):
                 self.assertEqual(names[base + k], f"{prefix}_{w}_{name_suffix}")
                 self.assertEqual(nums[base + k], f"{prefix}_GET_PARA_NUM({prefix}_{w}_{name_suffix})")
             if prefix != "FX3_MOD":
-                self.assertEqual(names[count - 6], f"{prefix}_Z_RackComp_Name")
+                self.assertEqual(names[count - 7], f"{prefix}_Z_RackComp_Name")
             else:
-                self.assertEqual(names[count - 6], "FX3_MOD_Z_Vibrato_ParaName")
+                self.assertEqual(names[count - 7], "FX3_MOD_Z_Vibrato_ParaName")
 
         defaults = (audio_dir / "effect_parameter_defaults.c").read_text(encoding="utf-8", errors="replace")
-        for arr, count in (("FX1_ParaDefaultValue", 72), ("FX2_ParaDefaultValue", 72), ("FX3_ParaDefaultValue", 40)):
+        for arr, count in (("FX1_ParaDefaultValue", 73), ("FX2_ParaDefaultValue", 73), ("FX3_ParaDefaultValue", 41)):
             items = _c_array_items(defaults, arr)
             self.assertEqual(len(items), count, f"{arr} length")
-            self.assertEqual(items[count - 5], f"{arr[:-len('ParaDefaultValue')]}Waveod_TS808_ParaDefaultValue")
+            self.assertEqual(items[count - 6], f"{arr[:-len('ParaDefaultValue')]}Waveod_TS808_ParaDefaultValue")
         self.assertEqual(_c_array_items(defaults, "FX1_ParaDefaultValue")[66], "FX1_Z_RackComp_ParaDefaultValue")
         self.assertEqual(_c_array_items(defaults, "FX2_ParaDefaultValue")[66], "FX2_Z_RackComp_ParaDefaultValue")
         self.assertEqual(_c_array_items(defaults, "FX3_ParaDefaultValue")[34], "FX3_Z_Vibrato_ParaDefaultValue")
 
         sync = (audio_dir / "SyncTab.c").read_text(encoding="utf-8", errors="replace")
-        for prefix, count in (("FX1", 72), ("FX2", 72), ("FX3", 40)):
+        for prefix, count in (("FX1", 73), ("FX2", 73), ("FX3", 41)):
             st = _c_array_items(sync, f"{prefix}_SyncTab")
             mx = _c_array_items(sync, f"{prefix}_Max")
             self.assertEqual(len(st), count, f"{prefix}_SyncTab length")
             self.assertEqual(len(mx), count, f"{prefix}_Max length")
-            for k in range(5):
-                self.assertTrue(st[count - 5 + k].startswith(f"{prefix}_Waveod_"), st[count - 5 + k])
-                self.assertTrue(mx[count - 5 + k].startswith(f"{prefix}_Waveod_"), mx[count - 5 + k])
+            for k in range(6):
+                self.assertTrue(st[count - 6 + k].startswith(f"{prefix}_Waveod_"), st[count - 6 + k])
+                self.assertTrue(mx[count - 6 + k].startswith(f"{prefix}_Waveod_"), mx[count - 6 + k])
         self.assertEqual(_c_array_items(sync, "FX1_SyncTab")[66], "FX1_Z_RackComp_SyncTab")
         self.assertEqual(_c_array_items(sync, "FX2_SyncTab")[66], "FX2_Z_RackComp_SyncTab")
         self.assertEqual(_c_array_items(sync, "FX3_SyncTab")[34], "FX3_Z_Vibrato")
@@ -356,6 +412,11 @@ class TestWaveodPorts(unittest.TestCase):
             "green_drive.c", "dark_muff_lite.c", "treble_boost.c", "rodent_dist.c", "round_fuzz.c")]
         out = self._compile_and_run("waveod_drives_test", DRIVE_HARNESS, srcs)
         self.assertIn("WAVEOD_DRIVES_OK", out)
+
+    def test_morning_glory_drive(self):
+        out = self._compile_and_run("morning_glory_test", MORNING_HARNESS,
+                                    [WAVEOD_DIR / "morning_glory.c"])
+        self.assertIn("MORNING_OK", out)
 
     def test_modulators_engine(self):
         out = self._compile_and_run("modulators_engine_test", MOD_ENGINE_HARNESS,

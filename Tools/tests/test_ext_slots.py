@@ -521,6 +521,7 @@ class TestExtSlotsAndNativeFX(unittest.TestCase):
                 str(EFFECTS_DIR / "Custom" / "waveod" / "treble_boost.c"),
                 str(EFFECTS_DIR / "Custom" / "waveod" / "rodent_dist.c"),
                 str(EFFECTS_DIR / "Custom" / "waveod" / "round_fuzz.c"),
+                str(EFFECTS_DIR / "Custom" / "waveod" / "morning_glory.c"),
                 "-lm",
                 "-o",
                 str(binary),

@@ -63,13 +63,13 @@ int main(void) {
     assert(MidiScalePitchBend14ToParam(0x00, 0x40, 10, 10) == 10);
 
     /* 4. Block effect counts */
-    assert(MidiGetBlockEffectCount(0) == 72);  /* FX1 (+ Poly Whammy, Native OD, Stone Pha, Barber Pha, Z-Pitch, Z-Vibrato, RackComp, 5 waveod drives) */
-    assert(MidiGetBlockEffectCount(1) == 72);  /* FX2 (+ Poly Whammy, Native OD, Stone Pha, Barber Pha, Z-Pitch, Z-Vibrato, RackComp, 5 waveod drives) */
+    assert(MidiGetBlockEffectCount(0) == 73);  /* FX1 (+ Poly Whammy, Native OD, Stone Pha, Barber Pha, Z-Pitch, Z-Vibrato, RackComp, 6 waveod drives) */
+    assert(MidiGetBlockEffectCount(1) == 73);  /* FX2 (+ Poly Whammy, Native OD, Stone Pha, Barber Pha, Z-Pitch, Z-Vibrato, RackComp, 6 waveod drives) */
     assert(MidiGetBlockEffectCount(2) == 68);  /* AMP (55 built-in + 5 clone + 8 NAM A2 Lite) */
     assert(MidiGetBlockEffectCount(3) == 2);   /* NR */
     assert(MidiGetBlockEffectCount(4) == 70);  /* CAB */
     assert(MidiGetBlockEffectCount(5) == 7);   /* EQ */
-    assert(MidiGetBlockEffectCount(6) == 40);  /* FX3 (35 built-in/native + 5 waveod drives) */
+    assert(MidiGetBlockEffectCount(6) == 41);  /* FX3 (35 built-in/native + 6 waveod drives) */
     assert(MidiGetBlockEffectCount(7) == 19);  /* DLY (17 + Dual Tape + Lo-Fi Delay) */
     assert(MidiGetBlockEffectCount(8) == 11);  /* REVB */
     assert(MidiGetBlockEffectCount(9) == 0);   /* Out of range */
