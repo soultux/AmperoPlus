@@ -292,7 +292,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B019")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B020")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -351,6 +351,18 @@ class TestConfigGuards(unittest.TestCase):
         )
         self.assertIn("COLOR_BTN1_PRESSED", snap_menu)
         self.assertNotIn("COLOR_BTN2_PRESSED", snap_menu)
+
+    def test_led_default_blue_tap_cyan(self):
+        """Build 020: default footswitch LED is blue; tap tempo flashes cyan."""
+        audio = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"static void LEDProc\(void\).*?\n\}", audio, re.S)
+        self.assertIsNotNone(m)
+        led = m.group(0)
+        self.assertRegex(led, r"FsMode\[0\] == 0\)\s*\{\s*SetLEDState\(FS_LED_FunOFF\[0\], LED_STATE_OFF, 0\);\s*SetLEDState\(FS_LED_Blue\[0\], LED_STATE_ON, 0\);")
+        self.assertRegex(led, r"FsMode\[1\] == 0\)\s*\{\s*SetLEDState\(FS_LED_FunOFF\[1\], LED_STATE_OFF, 0\);\s*SetLEDState\(FS_LED_Blue\[1\], LED_STATE_ON, 0\);")
+        self.assertRegex(led, r"SetLEDState\(FS_LED_Cyan\[1\],\s*LED_STATE_FLASH,\s*TepTempoTime/2\);")
+        self.assertNotRegex(led, r"SetLEDState\(FS_LED_Cyan\[[01]\],\s*LED_STATE_ON")
+        self.assertNotRegex(led, r"SetLEDState\(FS_LED_Blue\[1\],\s*LED_STATE_FLASH")
 
 
 if __name__ == "__main__":

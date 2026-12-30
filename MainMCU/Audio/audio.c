@@ -1068,7 +1068,7 @@ static void LEDProc(void)
             if(HardwareParamter.FsMode[0] == 0)
             {
                 SetLEDState(FS_LED_FunOFF[0], LED_STATE_OFF, 0);
-                SetLEDState(FS_LED_Cyan[0], LED_STATE_ON, 0);
+                SetLEDState(FS_LED_Blue[0], LED_STATE_ON, 0);
             }
             OldFsMODE[0]=HardwareParamter.FsMode[0];
             CTRL_ModeLEDOld[0] = 0XFF;
@@ -1100,7 +1100,7 @@ static void LEDProc(void)
             if(HardwareParamter.FsMode[1] == 0)
             {
                 SetLEDState(FS_LED_FunOFF[1], LED_STATE_OFF, 0);
-                SetLEDState(FS_LED_Cyan[1], LED_STATE_ON, 0);
+                SetLEDState(FS_LED_Blue[1], LED_STATE_ON, 0);
             }
             OldFsMODE[1]=HardwareParamter.FsMode[1];
             TepTempoTimeOld[1] = 0xff;
@@ -1116,7 +1116,7 @@ static void LEDProc(void)
                 {
                     SetLEDState(FS_LED_FunOFF[1], LED_STATE_OFF, 0);
 
-                    SetLEDState(FS_LED_Blue[1], 
+                    SetLEDState(FS_LED_Cyan[1], 
                                 LED_STATE_FLASH, 
                                 TepTempoTime/2);
 
