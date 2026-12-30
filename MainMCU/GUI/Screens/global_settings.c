@@ -673,6 +673,11 @@ void GlobalDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 				}
 				Setlanguagetype(language);
 			}
+			else
+			{
+				/* Display page 2: TAP TEMPO mode (PRESET / GLOBAL) */
+				SetGlobalTapTempoMode(GetGlobalTapTempoMode() ? 0U : 1U);
+			}
 		}
 		else if (DataIndex == KONB3_INDEX)
 		{
@@ -1123,6 +1128,10 @@ static void _cbDialog(WM_MESSAGE * pMsg)
 					language = pMsg->Data.v*(languageNum-1)/100;
 					Setlanguagetype(language);
 				}
+				else
+				{
+					SetGlobalTapTempoMode((pMsg->Data.v > 50) ? 1U : 0U);
+				}
 			}
 			else if (FocusIndex == KONB3_INDEX)
 			{
@@ -1290,6 +1299,15 @@ void GlobalWork1ms(void)
 			sleeptime_pre = sleeptime;
 			GlobalRedrawFlag = 1;
 			GlobalSecondPage = 1;
+		}
+		{
+			static uint16_t tapmode_pre = 0xFFFFU;
+			uint16_t tapmode = (uint16_t)GetGlobalTapTempoMode();
+			if (tapmode_pre != tapmode)
+			{
+				tapmode_pre = tapmode;
+				GlobalRedrawFlag = 1;
+			}
 		}
 	}
 	if (GlobalSecondPage != GlobalSecondPage_pre)
@@ -1610,10 +1628,15 @@ void GlobalWork1ms(void)
 
 				PROGBAR_SetText(hItem, str);
 				hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_2);
-				TEXT_SetText(hItem, "");
+				TEXT_SetText(hItem, LoadString(STATIC_STR_TAPTMEPO));
 				hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_1);
-				PROGBAR_SetValue(hItem, 0);
-				PROGBAR_SetText(hItem, "");
+				{
+					uint16_t tapmode = (uint16_t)GetGlobalTapTempoMode();
+					PROGBAR_SetMinMax(hItem, 0, 1);
+					PROGBAR_SetValue(hItem, tapmode);
+					PROGBAR_SetText(hItem, tapmode ? "GLOBAL" : "PRESET");
+					PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
+				}
 				hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_3);
 				TEXT_SetText(hItem, " ");
 				hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_2);

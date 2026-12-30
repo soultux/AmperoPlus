@@ -63,6 +63,19 @@
 		#error "Extended slot map address must be 4K aligned"
 	#endif
 
+/* Champs Lab persistent global settings (Build 007): tap tempo mode / global tempo.
+ * Dedicated 4 KB sector at 0x007C0000 inside the free FLASH_RSER_BANK_DATA tail
+ * (0x007C0000..0x007EFFFF is unused; HSM scene layout 0x00786000+ is NOT used). */
+#define FLASH_CHAMPS_SETTINGS_START_ADDER	(FLASH_USER_EXT_SLOTS_START_ADDER+FLASH_USER_EXT_SLOTS_SIZE)
+#define FLASH_CHAMPS_SETTINGS_SIZE			(4*1024)
+
+	#if (FLASH_CHAMPS_SETTINGS_START_ADDER&(4LU * 1024LU - 1LU))
+		#error "Champs settings address must be 4K aligned"
+	#endif
+	#if ((FLASH_CHAMPS_SETTINGS_START_ADDER+FLASH_CHAMPS_SETTINGS_SIZE) > (FLASH_RSER_BANK_DATA_START_ADDER+FLASH_RSER_BANK_DATA_SIZE))
+		#error "Champs settings sector must stay inside FLASH_RSER_BANK_DATA"
+	#endif
+
 	#if (FLASH_RSER_BANK_DATA_START_ADDER&(4LU * 1024LU - 1LU))
 		#error "用户Bank预设数据保存地址没有4K对齐"
 	#endif

@@ -25,6 +25,7 @@ extern FS_t FS1_Fun_Click[FS_MAX_FUN];
 void CTRL_FUNC(uint16_t index);
 
 void FS_FUN_Proces(uint16_t HoldFlag, uint16_t FS_Num, uint32_t tick);
+void TapTempoTap(uint32_t tick);
 
 void FS_L_R_FUN_Proces(uint16_t HoldFlag, uint16_t FS_Num, uint32_t tick);
 #endif

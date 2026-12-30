@@ -216,6 +216,12 @@ static uint8_t  s_quick_peek_active = 0U;
 static uint8_t  s_preset_pressing   = 0U;
 static uint8_t  s_preset_prev_down  = 0U;
 static uint32_t s_preset_press_time = 0U;
+/* Champs Lab 007: BPM text on the Home screen is a tap-tempo button.
+ * Its widget rect (642,98)-(776,138) is free of every other touch widget. */
+static uint8_t  s_bpm_prev_down     = 0U;
+static uint8_t  s_bpm_pressing      = 0U;
+static uint32_t s_bpm_press_time    = 0U;
+static uint32_t s_bpm_flash_until   = 0U;
 
 uint8_t  TouchUserFunc(GUI_PID_STATE * pState)
 {
@@ -1761,6 +1767,43 @@ void NormalWorking1ms(void)
 		s_preset_prev_down = is_down;
 	}
 
+	/* BPM button: a short press+release inside the BPM text rect feeds one tap into
+	 * the shared TAP_TEMPO state machine (same as the TAP footswitch). */
+	{
+		uint8_t bpm_down = (State.Pressed != 0) ? 1U : 0U;
+		uint8_t in_bpm_rect = ((State.x >= 642) && (State.x <= 776) &&
+		                       (State.y >= 98) && (State.y <= 138)) ? 1U : 0U;
+		if (bpm_down)
+		{
+			if (!s_bpm_prev_down && in_bpm_rect &&
+			    (SliderClickFlag == 0) && (ListBox_index == 0) &&
+			    (NormalWorkDisplayCnt == 0) && (is_SWIPELIST_scrolling == 0) &&
+			    (TouchKnobFlag == 0))
+			{
+				s_bpm_pressing = 1U;
+				s_bpm_press_time = GetSysTime();
+			}
+			else if (s_bpm_pressing && !in_bpm_rect)
+			{
+				s_bpm_pressing = 0U;
+			}
+		}
+		else
+		{
+			if (s_bpm_pressing)
+			{
+				if ((SliderClickFlag == 0) && (ListBox_index == 0) &&
+				    ((GetSysTime() - s_bpm_press_time) <= PRESET_TAP_MAX_MS))
+				{
+					TapTempoTap(GetSysTime());
+					s_bpm_flash_until = GetSysTime() + 150U;
+				}
+				s_bpm_pressing = 0U;
+			}
+		}
+		s_bpm_prev_down = bpm_down;
+	}
+
     if(SliderClickFlag == 0)
     {
 		if (is_SWIPELIST_scrolling == 0)
@@ -2112,6 +2155,19 @@ void NormalWorking1ms(void)
 			hItem = WM_GetDialogItem(hWinNormalWorking, ID_TEXT_BPM);
 			TEXT_SetText(hItem, itoa(TepTempoTime, s));
 		}		
+
+        hItem = WM_GetDialogItem(hWinNormalWorking, ID_TEXT_BPM);
+        {
+            /* Brief highlight as tap feedback for the BPM button. */
+            if ((int32_t)(s_bpm_flash_until - GetSysTime()) > 0)
+            {
+                TEXT_SetTextColor(hItem, SetUserColor(COLOR_BTN2_PRESSED));
+            }
+            else
+            {
+                TEXT_SetTextColor(hItem, SetUserColor(COLOR_TEXT_LIGHT));
+            }
+        }
 
         hItem = WM_GetDialogItem(hWinNormalWorking, ID_TEXT_DSP);
         DspLoadWidgetUpdate(hItem);

@@ -122,6 +122,9 @@ void SetLoopState(uint16_t State);
 
 void GetTapTemmpoVal(uint16_t *TepTempoTime);
 void SetTapTemmpoVal(uint16_t TepTempoTime);
+uint8_t GetGlobalTapTempoMode(void);
+void SetGlobalTapTempoMode(uint8_t global_mode);
+uint16_t GetGlobalTapTempoMs(void);
 
 void SetAlgorProcessSequence(uint8_t *Sequence);
 void GetAlgorProcessSequence(uint8_t *Sequence);
