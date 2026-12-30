@@ -22,11 +22,13 @@
 #define CABINET_IR_FFT_BUFFER_FLOATS  (2U * CABINET_IR_FFT_POINTS)
 #define CABINET_IR_MIC_FILTER_STAGES  4U
 
-/* Per-instance 32 KB SDRAM partition buffer (allocated from dynamic native SDRAM arena) */
+/* Per-instance 16 KB SDRAM working buffer: packed real-FFT spectra
+ * (DC, Nyquist, then 63 complex bins = 128 floats) per 64-sample partition.
+ * Allocated from the dynamic native SDRAM arena. */
 typedef struct
 {
-	float convolution_add_array[CABINET_IR_PARTITION_COUNT][CABINET_IR_FFT_BUFFER_FLOATS];
-	float ir_fft[CABINET_IR_PARTITION_COUNT][CABINET_IR_FFT_BUFFER_FLOATS];
+	float convolution_add_array[CABINET_IR_PARTITION_COUNT][CABINET_IR_FFT_POINTS];
+	float ir_fft[CABINET_IR_PARTITION_COUNT][CABINET_IR_FFT_POINTS];
 } CabIrSdram_t;
 
 /* Per-instance DTCM filter & overlap state (~640 B, allocated from dynamic native DTCM arena) */
@@ -51,6 +53,7 @@ typedef struct
 	float numLP[3], denLP[3], xLP[3], yLP[3];
 	float numHP[3], denHP[3], xHP[3], yHP[3];
 	uint32_t history_head;
+	uint8_t history_valid;   /* 0 after bypass/init: history & filters are stale */
 } CabIrState_t;
 
 /* Multi-instance native VTable API */

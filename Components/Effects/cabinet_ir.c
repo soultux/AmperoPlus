@@ -15,13 +15,19 @@
 #define CABINET_IR_Q23_SCALE 0.00000011920928955078125f
 #define CABINET_IR_Q15_SCALE 0.000030517578125f
 
-/* Per-frame non-persistent scratch buffers (never carry state across frames or instances) */
-static float s_tmp_store[CABINET_IR_FFT_BUFFER_FLOATS];
-static float s_tmp_mul_add[CABINET_IR_FFT_BUFFER_FLOATS];
+/* Per-frame non-persistent scratch buffers (never carry state across frames or instances).
+ * Only s_tmp_ir_store needs 256 floats (128-point complex CFFT during init); the
+ * real-FFT path is packed into 128 floats. */
+static float s_tmp_store[CABINET_IR_FFT_POINTS];
+static float s_tmp_mul_add[CABINET_IR_FFT_POINTS];
 static float s_tmp_ir_store[CABINET_IR_FFT_BUFFER_FLOATS];
-static float s_tmp_add_store[CABINET_IR_FFT_BUFFER_FLOATS];
-static float s_ref_frame[CABINET_IR_FFT_BUFFER_FLOATS];
+static float s_tmp_add_store[CABINET_IR_FFT_POINTS];
+static float s_ref_frame[CABINET_IR_FFT_POINTS];
 static float s_mic_output[CABINET_IR_FRAME_SAMPLES];
+
+/* RFFT plan initialized once (was re-initialized on every audio frame). */
+static arm_rfft_fast_instance_f32 s_rfft;
+static uint8_t s_rfft_ready = 0U;
 
 static const float fs_1 = 2.267573696e-5f;
 
@@ -359,12 +365,22 @@ void cabinet_ir_native_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
     st->sdram = (CabIrSdram_t *)sdram_buf;
     s_legacy_cab_state = st;
 
+    if (!s_rfft_ready)
+    {
+        if (arm_rfft_fast_init_f32(&s_rfft, CABINET_IR_FFT_POINTS) == ARM_MATH_SUCCESS)
+        {
+            s_rfft_ready = 1U;
+        }
+    }
+    st->history_valid = 0U;
+
     st->knobLowCutOld = knob[5];
     st->knobHiCutOld  = knob[6];
     st->knobGainOld   = knob[1] * d255;
 
     memset(st->sdram, 0, sizeof(CabIrSdram_t));
     memset(s_tmp_store, 0, sizeof(s_tmp_store));
+    memset(s_tmp_mul_add, 0, sizeof(s_tmp_mul_add));
     memset(s_tmp_add_store, 0, sizeof(s_tmp_add_store));
 
     for (uint32_t i = 0; i < CABINET_IR_PARTITION_COUNT; i++)
@@ -410,7 +426,33 @@ void cabinet_ir_native_process(void *state, float *data, uint16_t frame_size,
 
     if (!(*module_switch))
     {
+        st->history_valid = 0U;
         return;
+    }
+    if (!s_rfft_ready)
+    {
+        return;
+    }
+    if (!st->history_valid)
+    {
+        /* First frame or re-enable after bypass: drop pre-bypass convolution history and
+         * filter states so stale audio cannot leak into the newly enabled output. */
+        memset(st->sdram->convolution_add_array, 0, sizeof(st->sdram->convolution_add_array));
+        memset(st->ref_old, 0, sizeof(st->ref_old));
+        memset(st->xMicPhone, 0, sizeof(st->xMicPhone));
+        memset(st->yMicPhone, 0, sizeof(st->yMicPhone));
+        memset(st->xBass, 0, sizeof(st->xBass));
+        memset(st->yBass, 0, sizeof(st->yBass));
+        memset(st->xMiddle, 0, sizeof(st->xMiddle));
+        memset(st->yMiddle, 0, sizeof(st->yMiddle));
+        memset(st->xTreble, 0, sizeof(st->xTreble));
+        memset(st->yTreble, 0, sizeof(st->yTreble));
+        memset(st->xLP, 0, sizeof(st->xLP));
+        memset(st->yLP, 0, sizeof(st->yLP));
+        memset(st->xHP, 0, sizeof(st->xHP));
+        memset(st->yHP, 0, sizeof(st->yHP));
+        st->history_head = 0U;
+        st->history_valid = 1U;
     }
 
     st->knobLowCut = knob[5];
@@ -424,9 +466,8 @@ void cabinet_ir_native_process(void *state, float *data, uint16_t frame_size,
         st->ref_old[i / 2U] = tmp_value;
     }
 
-    arm_rfft_fast_instance_f32 real_fft;
-    arm_rfft_fast_init_f32(&real_fft, CABINET_IR_FFT_POINTS);
-    arm_rfft_fast_f32(&real_fft, s_ref_frame, s_tmp_store, 0);
+    /* Forward RFFT (packed real spectrum, 128 floats). */
+    arm_rfft_fast_f32(&s_rfft, s_ref_frame, s_tmp_store, 0);
 
     uint32_t head = st->history_head;
     head = (head == 0U) ? CABINET_IR_PARTITION_COUNT - 1U : head - 1U;
@@ -450,7 +491,7 @@ void cabinet_ir_native_process(void *state, float *data, uint16_t frame_size,
             st->sdram->ir_fft[partition]);
     }
 
-    arm_rfft_fast_f32(&real_fft, s_tmp_add_store, s_ref_frame, 1);
+    arm_rfft_fast_f32(&s_rfft, s_tmp_add_store, s_ref_frame, 1);
 
     for (size_t i = 0; i < CABINET_IR_FRAME_SAMPLES; i++)
     {
