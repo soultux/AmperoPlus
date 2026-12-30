@@ -55,10 +55,8 @@ NATIVE_SOURCES = [
     EFFECTS_DIR / "Custom" / "poly_whammy.c",
     EFFECTS_DIR / "Custom" / "barber_pha.c",
     EFFECTS_DIR / "Custom" / "waveod" / "green_drive.c",
-    EFFECTS_DIR / "Custom" / "waveod" / "dark_muff_lite.c",
     EFFECTS_DIR / "Custom" / "waveod" / "treble_boost.c",
     EFFECTS_DIR / "Custom" / "waveod" / "rodent_dist.c",
-    EFFECTS_DIR / "Custom" / "waveod" / "round_fuzz.c",
     EFFECTS_DIR / "Custom" / "waveod" / "morning_glory.c",
 ]
 NATIVE_DEFS = [

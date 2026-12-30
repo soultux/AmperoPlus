@@ -116,17 +116,11 @@ const uint8_t * FX3_MOD_Z_Vibrato_ParaName[] = {
 const uint8_t * FX3_MOD_Waveod_TS808_ParaName[] = {
 (uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level"
 };
-const uint8_t * FX3_MOD_Waveod_Muff_ParaName[] = {
-(uint8_t*)"Sustain",(uint8_t*)"Tone",(uint8_t*)"Volume"
-};
 const uint8_t * FX3_MOD_Waveod_Treble_ParaName[] = {
 (uint8_t*)"Boost"
 };
 const uint8_t * FX3_MOD_Waveod_Rat_ParaName[] = {
 (uint8_t*)"Distortion",(uint8_t*)"Filter",(uint8_t*)"Volume",(uint8_t*)"Quality"
-};
-const uint8_t * FX3_MOD_Waveod_Fuzz_ParaName[] = {
-(uint8_t*)"Fuzz",(uint8_t*)"Volume",(uint8_t*)"Quality"
 };
 const uint8_t * FX3_MOD_Waveod_Morning_ParaName[] = {
 (uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level",(uint8_t*)"Hi Cut"
@@ -168,10 +162,8 @@ const uint8_t **FX3_MOD_AlgorParaName[FX3_MOD_ALGOR_AMOUNT] = {
 	FX3_MOD_Z_Pitch_SHFT_ParaName,
 	FX3_MOD_Z_Vibrato_ParaName,
 	FX3_MOD_Waveod_TS808_ParaName,
-	FX3_MOD_Waveod_Muff_ParaName,
 	FX3_MOD_Waveod_Treble_ParaName,
 	FX3_MOD_Waveod_Rat_ParaName,
-	FX3_MOD_Waveod_Fuzz_ParaName,
 	FX3_MOD_Waveod_Morning_ParaName,
 };
 
@@ -215,10 +207,8 @@ const uint8_t FX3_MOD_AlgorParaNum[FX3_MOD_ALGOR_AMOUNT] = {
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Z_Pitch_SHFT_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Z_Vibrato_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_TS808_ParaName),
-	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Muff_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Treble_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Rat_ParaName),
-	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Fuzz_ParaName),
 	FX3_MOD_GET_PARA_NUM(FX3_MOD_Waveod_Morning_ParaName),
 };
 
@@ -463,7 +453,6 @@ uint8_t *GetParaValDisplayFX3_MOD(uint16_t algorType, uint16_t algor, uint8_t Pa
 			zoom_fmt_uint(val, paraNameFX3_MOD);
 			break;
 		case ((((uint16_t)(FX3_TYPE_Waveod_Rat))<<8) | ((uint16_t)(4-1))):
-		case ((((uint16_t)(FX3_TYPE_Waveod_Fuzz))<<8) | ((uint16_t)(3-1))):
 			StrCopy(paraNameFX3_MOD, (uint8_t*)((val >= 50) ? "4x" : "2x"));
 			break;
 		case ((((uint16_t)(FX3_TYPE_Waveod_Morning))<<8) | ((uint16_t)(4-1))):
@@ -631,10 +620,8 @@ const uint8_t *FX3_AlgorName[FX3_MOD_ALGOR_AMOUNT] = {
 	(uint8_t *)"Pitch SHFT",
 	(uint8_t *)"Z-Vibrato",
 	(uint8_t *)"TS808 Ckt",
-	(uint8_t *)"Muff Lite",
 	(uint8_t *)"Treble Ckt",
 	(uint8_t *)"RAT Ckt",
-	(uint8_t *)"Fuzz Ckt",
 	(uint8_t *)"Morning Glory",
 };
 

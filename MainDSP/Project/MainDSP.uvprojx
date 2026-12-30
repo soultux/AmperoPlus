@@ -885,11 +885,6 @@
               <FilePath>..\..\Components\Effects\Custom\waveod\green_drive.c</FilePath>
             </File>
             <File>
-              <FileName>dark_muff_lite.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\Components\Effects\Custom\waveod\dark_muff_lite.c</FilePath>
-            </File>
-            <File>
               <FileName>treble_boost.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\Custom\waveod\treble_boost.c</FilePath>
@@ -898,11 +893,6 @@
               <FileName>rodent_dist.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\Custom\waveod\rodent_dist.c</FilePath>
-            </File>
-            <File>
-              <FileName>round_fuzz.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\Components\Effects\Custom\waveod\round_fuzz.c</FilePath>
             </File>
             <File>
               <FileName>morning_glory.c</FileName>

@@ -145,27 +145,7 @@ typedef struct {
 	unsigned set;
 	dk_stage s1;
 	os4_t os;
-	uint8_t os_of[2];
-	uint8_t pad[2];
-} WaveodFuzzState_t;
-
-typedef struct {
-	struct drive d;
-	float rate;
-	unsigned set;
-	dk_stage s1;
-	os4_t os;
 } WaveodTrebleState_t;
-
-typedef struct {
-	struct drive d;
-	float rate;
-	unsigned set;
-	dk_stage s1, s2, s3, s4;
-	os4_t os;
-	float tab2[2][WAVEOD_TAB_N + 1];
-	float tab3[2][WAVEOD_TAB_N + 1];
-} WaveodMuffState_t;
 
 /* Morning Glory (Blues Breaker + clean output gain stage) */
 typedef struct {
@@ -184,13 +164,6 @@ void waveod_green_process(void *state, float *data, uint16_t frame_size,
                           uint8_t *module_switch, uint16_t *tap_tempo, uint16_t *ext_param);
 void waveod_green_poll(void *state, volatile uint16_t *knob, uint16_t *tap_tempo);
 
-void waveod_muff_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
-                      volatile uint16_t *knob, uint16_t *tap_tempo);
-void waveod_muff_process(void *state, float *data, uint16_t frame_size,
-                         volatile uint16_t *knob, uint8_t *bypass_type,
-                         uint8_t *module_switch, uint16_t *tap_tempo, uint16_t *ext_param);
-void waveod_muff_poll(void *state, volatile uint16_t *knob, uint16_t *tap_tempo);
-
 void waveod_treble_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
                         volatile uint16_t *knob, uint16_t *tap_tempo);
 void waveod_treble_process(void *state, float *data, uint16_t frame_size,
@@ -204,13 +177,6 @@ void waveod_rodent_process(void *state, float *data, uint16_t frame_size,
                            volatile uint16_t *knob, uint8_t *bypass_type,
                            uint8_t *module_switch, uint16_t *tap_tempo, uint16_t *ext_param);
 void waveod_rodent_poll(void *state, volatile uint16_t *knob, uint16_t *tap_tempo);
-
-void waveod_fuzz_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
-                      volatile uint16_t *knob, uint16_t *tap_tempo);
-void waveod_fuzz_process(void *state, float *data, uint16_t frame_size,
-                         volatile uint16_t *knob, uint8_t *bypass_type,
-                         uint8_t *module_switch, uint16_t *tap_tempo, uint16_t *ext_param);
-void waveod_fuzz_poll(void *state, volatile uint16_t *knob, uint16_t *tap_tempo);
 
 void waveod_morning_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
                          volatile uint16_t *knob, uint16_t *tap_tempo);

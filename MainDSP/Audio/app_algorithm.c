@@ -60,8 +60,8 @@ static uint32_t check_sum2 = 0;
 /* Dynamic per-patch DTCM & SDRAM arenas for multi-instance native C effects */
 static NativeArena_t s_native_dtcm_arena;
 static NativeArena_t s_native_sdram_arena;
-/* Build 013: 16 KB base pool so the largest waveod circuit drive (Dark Muff Lite,
- * ~16.3 KB of DTCM state) fits even when only a small legacy region is reclaimable. */
+/* Build 013: 16 KB base pool for multi-instance native FX DTCM state (the remaining
+ * waveod circuit drives need ~6 KB or less each) even when few legacy regions are free. */
 static uint8_t s_native_dtcm_pool[16U * 1024U] __attribute__((aligned(8)));
 MP1000_SECTION_INIT(static uint8_t s_native_sdram_pool[512U * 1024U], "NATIVE_FX_SDRAM");
 

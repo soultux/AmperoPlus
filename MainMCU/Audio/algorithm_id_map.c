@@ -75,10 +75,8 @@ const uint16_t FX1_TYPE_Encode[FX1_ALGOR_AMOUNT] = {
 	FX1_TYPE_Z_Vibrato_PC_Encode,
 	FX1_TYPE_Z_RackComp_PC_Encode,
 	FX1_TYPE_Waveod_TS808_PC_Encode,
-	FX1_TYPE_Waveod_Muff_PC_Encode,
 	FX1_TYPE_Waveod_Treble_PC_Encode,
 	FX1_TYPE_Waveod_Rat_PC_Encode,
-	FX1_TYPE_Waveod_Fuzz_PC_Encode,
 	FX1_TYPE_Waveod_Morning_PC_Encode,
 };
 
@@ -151,10 +149,8 @@ const uint16_t FX2_TYPE_Encode[FX2_DRV_ALGOR_AMOUNT] = {
 	FX2_TYPE_Z_Vibrato_PC_Encode,
 	FX2_TYPE_Z_RackComp_PC_Encode,
 	FX2_TYPE_Waveod_TS808_PC_Encode,
-	FX2_TYPE_Waveod_Muff_PC_Encode,
 	FX2_TYPE_Waveod_Treble_PC_Encode,
 	FX2_TYPE_Waveod_Rat_PC_Encode,
-	FX2_TYPE_Waveod_Fuzz_PC_Encode,
 	FX2_TYPE_Waveod_Morning_PC_Encode,
 };
 
@@ -357,10 +353,8 @@ const uint16_t FX3_TYPE_Encode[FX3_MOD_ALGOR_AMOUNT] = {
 	FX3_TYPE_Z_Pitch_SHFT_PC_Encode,
 	FX3_TYPE_Z_Vibrato_PC_Encode,
 	FX3_TYPE_Waveod_TS808_PC_Encode,
-	FX3_TYPE_Waveod_Muff_PC_Encode,
 	FX3_TYPE_Waveod_Treble_PC_Encode,
 	FX3_TYPE_Waveod_Rat_PC_Encode,
-	FX3_TYPE_Waveod_Fuzz_PC_Encode,
 	FX3_TYPE_Waveod_Morning_PC_Encode,
 };
 

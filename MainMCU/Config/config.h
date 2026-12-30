@@ -20,7 +20,7 @@
 
 #if(DEV_TYPE == DEV_TYPE_AMPERO_MINI)
 #define VERSIONS "V2.2"
-#define DISPLAY_VERSIONS "V2.2 Ampero+ ChampsLab B020"
+#define DISPLAY_VERSIONS "V2.2 Ampero+ ChampsLab B021"
 #define TOUCH_MOVE_FUNC 1
 #endif
 
@@ -133,13 +133,13 @@
 #define ALGOR_TYPE_NUM	12
 #define ALGOR_PARA_NUM	15
 
-#define FX1_ALGOR_AMOUNT		(7+13+13+14+3+4+1+5+1+1+1+1+3+5+1)
-#define FX2_DRV_ALGOR_AMOUNT	(13+7+13+14+3+4+1+5+1+1+1+1+3+5+1)
+#define FX1_ALGOR_AMOUNT		(7+13+13+14+3+4+1+5+1+1+1+1+3+3+1)
+#define FX2_DRV_ALGOR_AMOUNT	(13+7+13+14+3+4+1+5+1+1+1+1+3+3+1)
 #define AMP_ALGOR_AMOUNT		(8+19+18+5+2+2+1+5+8)
 #define NR_ALGOR_AMOUNT			(2+1)
 #define IR_CAB_ALGOR_AMOUNT		(50+10+10)
 #define EQ_ALGOR_AMOUNT			(7+1)
-#define FX3_MOD_ALGOR_AMOUNT	(17+12+1+1+1+1+2+5+1)
+#define FX3_MOD_ALGOR_AMOUNT	(17+12+1+1+1+1+2+3+1)
 #define DLY_ALGOR_AMOUNT		(16+1+1+1)
 #define REVB_ALGOR_AMOUNT		(10+1+2)
 #define DRUM_ALGOR_AMOUNT		(1)

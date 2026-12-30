@@ -410,6 +410,12 @@ uint8_t ReadFlashPresetExtSlots(uint32_t BankNum, PresetExtSlots_t *Data)
 	}
 	addr = FLASH_USER_EXT_SLOTS_START_ADDER + ((BankNum - USER_BANK_NUM_MIN) * (uint32_t)sizeof(PresetExtSlots_t));
 	PageRead(addr, sizeof(PresetExtSlots_t), (uint8_t *)Data);
+	if ((Data->magic == EXT_SLOTS_MAGIC) &&
+	    (Data->version == EXT_SLOTS_VERSION_LEGACY) &&
+	    (ExtSlotsComputeCrc16(Data) == Data->crc16))
+	{
+		ExtSlotsMigrateV1(Data);
+	}
 	return ExtSlotsIsValid(Data) ? 0U : 1U;
 }
 

@@ -214,17 +214,11 @@ const uint8_t * FX2_Z_RackComp_Name[] = {
 const uint8_t * FX2_Waveod_TS808_Name[] = {
 (uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level"
 };
-const uint8_t * FX2_Waveod_Muff_Name[] = {
-(uint8_t*)"Sustain",(uint8_t*)"Tone",(uint8_t*)"Volume"
-};
 const uint8_t * FX2_Waveod_Treble_Name[] = {
 (uint8_t*)"Boost"
 };
 const uint8_t * FX2_Waveod_Rat_Name[] = {
 (uint8_t*)"Distortion",(uint8_t*)"Filter",(uint8_t*)"Volume",(uint8_t*)"Quality"
-};
-const uint8_t * FX2_Waveod_Fuzz_Name[] = {
-(uint8_t*)"Fuzz",(uint8_t*)"Volume",(uint8_t*)"Quality"
 };
 const uint8_t * FX2_Waveod_Morning_Name[] = {
 (uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level",(uint8_t*)"Hi Cut"
@@ -299,10 +293,8 @@ const uint8_t **FX2_AlgorParaName[FX2_DRV_ALGOR_AMOUNT] = {
 	FX2_Z_Vibrato_Name,
 	FX2_Z_RackComp_Name,
 	FX2_Waveod_TS808_Name,
-	FX2_Waveod_Muff_Name,
 	FX2_Waveod_Treble_Name,
 	FX2_Waveod_Rat_Name,
-	FX2_Waveod_Fuzz_Name,
 	FX2_Waveod_Morning_Name,
 };
 
@@ -378,10 +370,8 @@ const uint8_t FX2_AlgorParaNum[FX2_DRV_ALGOR_AMOUNT] = {
 	FX2_GET_PARA_NUM(FX2_Z_Vibrato_Name),
 	FX2_GET_PARA_NUM(FX2_Z_RackComp_Name),
 	FX2_GET_PARA_NUM(FX2_Waveod_TS808_Name),
-	FX2_GET_PARA_NUM(FX2_Waveod_Muff_Name),
 	FX2_GET_PARA_NUM(FX2_Waveod_Treble_Name),
 	FX2_GET_PARA_NUM(FX2_Waveod_Rat_Name),
-	FX2_GET_PARA_NUM(FX2_Waveod_Fuzz_Name),
 	FX2_GET_PARA_NUM(FX2_Waveod_Morning_Name),
 };
 
@@ -609,7 +599,6 @@ uint8_t *GetParaValDisplayFX2(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 			zoom_fmt_offset1(val, paraNameFX2);
 			break;
 		case ((((uint16_t)(FX2_TYPE_Waveod_Rat))<<8) | ((uint16_t)(4-1))):
-		case ((((uint16_t)(FX2_TYPE_Waveod_Fuzz))<<8) | ((uint16_t)(3-1))):
 			StrCopy(paraNameFX2, (uint8_t*)((val >= 50) ? "4x" : "2x"));
 			break;
 		case ((((uint16_t)(FX2_TYPE_Waveod_Morning))<<8) | ((uint16_t)(4-1))):
@@ -885,10 +874,6 @@ const uint8_t *GetAlgorNameFX2(uint16_t algorType, uint16_t algor)
 		{
 			return (const uint8_t *)"TS808 Ckt";
 		}
-		else if(algor == FX2_TYPE_Waveod_Muff)
-		{
-			return (const uint8_t *)"Muff Lite";
-		}
 		else if(algor == FX2_TYPE_Waveod_Treble)
 		{
 			return (const uint8_t *)"Treble Ckt";
@@ -896,10 +881,6 @@ const uint8_t *GetAlgorNameFX2(uint16_t algorType, uint16_t algor)
 		else if(algor == FX2_TYPE_Waveod_Rat)
 		{
 			return (const uint8_t *)"RAT Ckt";
-		}
-		else if(algor == FX2_TYPE_Waveod_Fuzz)
-		{
-			return (const uint8_t *)"Fuzz Ckt";
 		}
 		else if(algor == FX2_TYPE_Waveod_Morning)
 		{

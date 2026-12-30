@@ -470,8 +470,67 @@ static int test_two_consecutive_delays_and_other_native_fx(void) {
     return 0;
 }
 
+static int test_ext_slots_v1_migration(void) {
+    PresetExtSlots_t ext;
+    uint16_t ids[EXT_SLOTS_COUNT] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+    uint8_t cats[EXT_SLOTS_COUNT] = {EXT_CAT_FX1, EXT_CAT_FX1, EXT_CAT_FX1, EXT_CAT_FX1, EXT_CAT_FX1,
+                                     EXT_CAT_FX3, EXT_CAT_FX3, EXT_CAT_FX3, EXT_CAT_FX3};
+    uint16_t old_ids[EXT_SLOTS_COUNT] = {68, 69, 70, 71, 72, 36, 37, 38, 39};
+    uint16_t new_ids[EXT_SLOTS_COUNT] = {67, 68, 69, 69, 70, 35, 36, 37, 37};
+    int i;
+
+    if (EXT_SLOTS_VERSION != 2U || EXT_SLOTS_VERSION_LEGACY != 1U) {
+        fprintf(stderr, "unexpected ext slots version macros\n");
+        return 60;
+    }
+    if (FX1_NATIVE_WAVEOD_TS808_ID != 67U || FX1_NATIVE_WAVEOD_TREBLE_ID != 68U ||
+        FX1_NATIVE_WAVEOD_RAT_ID != 69U || FX1_NATIVE_WAVEOD_MORNING_ID != 70U ||
+        FX3_NATIVE_WAVEOD_TS808_ID != 35U || FX3_NATIVE_WAVEOD_TREBLE_ID != 36U ||
+        FX3_NATIVE_WAVEOD_RAT_ID != 37U || FX3_NATIVE_WAVEOD_MORNING_ID != 38U) {
+        fprintf(stderr, "compact waveod ID mismatch\n");
+        return 61;
+    }
+
+    ExtSlotsInitDefault(&ext, ids);
+    for (i = 0; i < EXT_SLOTS_COUNT; i++) {
+        ext.slot[i].category = cats[i];
+        ext.slot[i].effect_id = old_ids[i];
+    }
+    ext.version = EXT_SLOTS_VERSION_LEGACY;
+    ext.crc16 = ExtSlotsComputeCrc16(&ext);
+    if (ExtSlotsIsValid(&ext)) {
+        fprintf(stderr, "v1 ext slots should not validate against v2\n");
+        return 62;
+    }
+    ExtSlotsMigrateV1(&ext);
+    if (!ExtSlotsIsValid(&ext)) {
+        fprintf(stderr, "migrated ext slots failed validation\n");
+        return 63;
+    }
+    for (i = 0; i < EXT_SLOTS_COUNT; i++) {
+        if (ext.slot[i].effect_id != new_ids[i]) {
+            fprintf(stderr, "migration slot %d: got %u expected %u\n", i,
+                    (unsigned)ext.slot[i].effect_id, (unsigned)new_ids[i]);
+            return 64;
+        }
+    }
+
+    ExtSlotsInitDefault(&ext, ids);
+    ext.slot[0].category = EXT_CAT_FX3;
+    ext.slot[0].effect_id = 40U; /* old FX3 Morning Glory */
+    ext.version = EXT_SLOTS_VERSION_LEGACY;
+    ext.crc16 = ExtSlotsComputeCrc16(&ext);
+    ExtSlotsMigrateV1(&ext);
+    if (ext.slot[0].effect_id != FX3_NATIVE_WAVEOD_MORNING_ID) {
+        fprintf(stderr, "FX3 Morning Glory migration failed: %u\n", (unsigned)ext.slot[0].effect_id);
+        return 65;
+    }
+    return 0;
+}
+
 int main(void) {
     int rc;
+    if ((rc = test_ext_slots_v1_migration()) != 0) return rc;
     if ((rc = test_ext_slots_model_and_conflicts()) != 0) return rc;
     if ((rc = test_dynamic_arena_allocator()) != 0) return rc;
     if ((rc = test_two_identical_stone_pha_consecutive()) != 0) return rc;
@@ -517,10 +576,8 @@ class TestExtSlotsAndNativeFX(unittest.TestCase):
                 str(EFFECTS_DIR / "Custom" / "poly_whammy.c"),
                 str(EFFECTS_DIR / "Custom" / "barber_pha.c"),
                 str(EFFECTS_DIR / "Custom" / "waveod" / "green_drive.c"),
-                str(EFFECTS_DIR / "Custom" / "waveod" / "dark_muff_lite.c"),
                 str(EFFECTS_DIR / "Custom" / "waveod" / "treble_boost.c"),
                 str(EFFECTS_DIR / "Custom" / "waveod" / "rodent_dist.c"),
-                str(EFFECTS_DIR / "Custom" / "waveod" / "round_fuzz.c"),
                 str(EFFECTS_DIR / "Custom" / "waveod" / "morning_glory.c"),
                 "-lm",
                 "-o",

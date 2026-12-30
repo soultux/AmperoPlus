@@ -207,30 +207,44 @@ class TestConfigGuards(unittest.TestCase):
     def test_build013_waveod_drives_registered(self):
         root = REPO_ROOT
         ext = (root / "Components" / "Effects" / "ext_slots.h").read_text(encoding="utf-8", errors="replace")
-        for name in ("TS808", "MUFF", "TREBLE", "RAT", "FUZZ", "MORNING"):
+        for name in ("TS808", "TREBLE", "RAT", "MORNING"):
             self.assertIn(f"FX1_NATIVE_WAVEOD_{name}_ID", ext)
             self.assertIn(f"FX2_NATIVE_WAVEOD_{name}_ID", ext)
             self.assertIn(f"FX3_NATIVE_WAVEOD_{name}_ID", ext)
+        for name in ("MUFF", "FUZZ"):
+            self.assertNotIn(f"WAVEOD_{name}_ID", ext)
         reg = (root / "Components" / "Effects" / "NativeFX" / "native_fx_registry.c").read_text(encoding="utf-8", errors="replace")
         self.assertEqual(reg.count("waveod_green_init, waveod_green_process, waveod_green_poll"), 3)
-        self.assertEqual(reg.count("waveod_fuzz_poll"), 3)
+        self.assertEqual(reg.count("waveod_treble_poll"), 3)
+        self.assertEqual(reg.count("waveod_rodent_poll"), 3)
         self.assertEqual(reg.count("waveod_morning_poll"), 3)
+        self.assertEqual(reg.count("waveod_fuzz_poll"), 0)
+        self.assertEqual(reg.count("waveod_muff_poll"), 0)
         reg_h = (root / "Components" / "Effects" / "NativeFX" / "native_fx_registry.h").read_text(encoding="utf-8", errors="replace")
         self.assertIn("NativeFxPollFn", reg_h)
         self.assertIn("poll;", reg_h)
         cfg = (root / "MainMCU" / "Config" / "config.h").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("(7+13+13+14+3+4+1+5+1+1+1+1+3+5+1)", cfg)
-        self.assertIn("(13+7+13+14+3+4+1+5+1+1+1+1+3+5+1)", cfg)
-        self.assertIn("(17+12+1+1+1+1+2+5+1)", cfg)
+        self.assertIn("(7+13+13+14+3+4+1+5+1+1+1+1+3+3+1)", cfg)
+        self.assertIn("(13+7+13+14+3+4+1+5+1+1+1+1+3+3+1)", cfg)
+        self.assertIn("(17+12+1+1+1+1+2+3+1)", cfg)
         for fn in ("fx1_parameters.c", "fx2_parameters.c", "fx3_mod_parameters.c"):
             text = (root / "MainMCU" / "Audio" / fn).read_text(encoding="utf-8", errors="replace")
             self.assertIn("Waveod_TS808", text, fn)
-            self.assertIn("Waveod_Fuzz", text, fn)
             self.assertIn("Waveod_Morning", text, fn)
+            self.assertNotIn("Waveod_Fuzz", text, fn)
+            self.assertNotIn("Waveod_Muff", text, fn)
         defaults = (root / "MainMCU" / "Audio" / "effect_parameter_defaults.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("FX1_Waveod_TS808_ParaDefaultValue", defaults)
-        self.assertIn("FX3_Waveod_Fuzz_ParaDefaultValue", defaults)
         self.assertIn("FX1_Waveod_Morning_ParaDefaultValue", defaults)
+        self.assertNotIn("Waveod_Fuzz_ParaDefaultValue", defaults)
+        self.assertNotIn("Waveod_Muff_ParaDefaultValue", defaults)
+        # Tier A (Build 021): removed drives must not be compiled by DSP project/Makefile
+        dsp_proj = (root / "MainDSP" / "Project" / "MainDSP.uvprojx").read_text(encoding="utf-8", errors="replace")
+        makefile = (root / "Makefile").read_text(encoding="utf-8", errors="replace")
+        for gone in ("dark_muff_lite.c", "round_fuzz.c"):
+            self.assertNotIn(gone, dsp_proj)
+            self.assertNotIn(gone.replace(".c", ".o"), makefile)
+            self.assertFalse((root / "Components" / "Effects" / "Custom" / "waveod" / gone).exists(), gone)
         # MIT attribution retained in ported header(s)
         dk = (root / "Components" / "Effects" / "Custom" / "waveod" / "waveod_dk.h").read_text(encoding="utf-8", errors="replace")
         self.assertIn("MIT License", dk)
@@ -292,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B020")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B021")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(

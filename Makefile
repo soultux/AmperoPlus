@@ -198,10 +198,8 @@ $(DSP_BUILD_DIR)/obj/Components/Effects/NativeFX/native_fx_engines.o: COMMON_CFL
 $(DSP_BUILD_DIR)/obj/Components/Effects/modulators_engine.o: COMMON_CFLAGS += -Os
 # waveod drives compile with the default -Os to keep DSP code size in budget
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/green_drive.o: COMMON_CFLAGS += -Os
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/dark_muff_lite.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/treble_boost.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/rodent_dist.o: COMMON_CFLAGS += -Os
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/round_fuzz.o: COMMON_CFLAGS += -Os
 # Polytune/YIN tuner engine: keep pitch YIN at -O3, size-friendly -Os for the rest
 $(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/tuner_engine.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/pitch.o: COMMON_CFLAGS += -O3

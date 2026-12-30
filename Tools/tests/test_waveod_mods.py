@@ -1,5 +1,6 @@
 """Host tests for Build 013 portable DSP code ported from waveod (MIT):
-- circuit-model drives (Green Drive / Dark Muff Lite / Treble Boost / Rodent Dist / Round Fuzz)
+- circuit-model drives (Green Drive / Treble Boost / Rodent Dist / Morning Glory;
+  Dark Muff Lite and Round Fuzz were removed in Build 021 Tier A)
 - modulators engine (LFO / ENV / SEQ / ADSR + PICK trigger + additive routes).
 """
 import re
@@ -126,18 +127,13 @@ static int run_one(const char *name,
 int main(void)
 {
     uint16_t k1[6] = {128, 128, 128, 0, 0, 0};
-    uint16_t k2[6] = {179, 102, 128, 0, 0, 0};
     uint16_t k3[6] = {179, 0, 0, 0, 0, 0};
     uint16_t k4[6] = {128, 77, 128, 0, 0, 0};
-    uint16_t k5[6] = {255, 128, 0, 0, 0, 0};
     int rc = 0;
     rc |= run_one("green", waveod_green_init, waveod_green_process, waveod_green_poll, (unsigned)sizeof(WaveodGreenState_t), k1);
-    rc |= run_one("muff", waveod_muff_init, waveod_muff_process, waveod_muff_poll, (unsigned)sizeof(WaveodMuffState_t), k2);
     rc |= run_one("treble", waveod_treble_init, waveod_treble_process, waveod_treble_poll, (unsigned)sizeof(WaveodTrebleState_t), k3);
     rc |= run_one("rodent", waveod_rodent_init, waveod_rodent_process, waveod_rodent_poll, (unsigned)sizeof(WaveodRodentState_t), k4);
-    rc |= run_one("fuzz", waveod_fuzz_init, waveod_fuzz_process, waveod_fuzz_poll, (unsigned)sizeof(WaveodFuzzState_t), k5);
     if (sizeof(WaveodGreenState_t) > 16U * 1024U) { printf("green state too big\n"); rc = 1; }
-    if (sizeof(WaveodMuffState_t) > 16U * 1024U) { printf("muff state too big\n"); rc = 1; }
     if (sizeof(WaveodRodentState_t) > 16U * 1024U) { printf("rodent state too big\n"); rc = 1; }
     if (rc == 0) printf("WAVEOD_DRIVES_OK\n");
     return rc;
@@ -347,46 +343,46 @@ class TestWaveodPorts(unittest.TestCase):
         SyncTab/Max tables in JudgeSyncProc() and hard-faults the MCU."""
         root = REPO_ROOT
         audio_dir = root / "MainMCU" / "Audio"
-        waveod = ["Waveod_TS808", "Waveod_Muff", "Waveod_Treble", "Waveod_Rat", "Waveod_Fuzz", "Waveod_Morning"]
+        waveod = ["Waveod_TS808", "Waveod_Treble", "Waveod_Rat", "Waveod_Morning"]
 
         for fn, prefix, count in (
-            ("fx1_parameters.c", "FX1", 73),
-            ("fx2_parameters.c", "FX2", 73),
-            ("fx3_mod_parameters.c", "FX3_MOD", 41),
+            ("fx1_parameters.c", "FX1", 71),
+            ("fx2_parameters.c", "FX2", 71),
+            ("fx3_mod_parameters.c", "FX3_MOD", 39),
         ):
             text = (audio_dir / fn).read_text(encoding="utf-8", errors="replace")
             names = _c_array_items(text, f"{prefix}_AlgorParaName")
             nums = _c_array_items(text, f"{prefix}_AlgorParaNum")
             self.assertEqual(len(names), count, f"{prefix}_AlgorParaName length")
             self.assertEqual(len(nums), count, f"{prefix}_AlgorParaNum length")
-            base = count - 6
+            base = count - 4
             name_suffix = "ParaName" if prefix == "FX3_MOD" else "Name"
             for k, w in enumerate(waveod):
                 self.assertEqual(names[base + k], f"{prefix}_{w}_{name_suffix}")
                 self.assertEqual(nums[base + k], f"{prefix}_GET_PARA_NUM({prefix}_{w}_{name_suffix})")
             if prefix != "FX3_MOD":
-                self.assertEqual(names[count - 7], f"{prefix}_Z_RackComp_Name")
+                self.assertEqual(names[count - 5], f"{prefix}_Z_RackComp_Name")
             else:
-                self.assertEqual(names[count - 7], "FX3_MOD_Z_Vibrato_ParaName")
+                self.assertEqual(names[count - 5], "FX3_MOD_Z_Vibrato_ParaName")
 
         defaults = (audio_dir / "effect_parameter_defaults.c").read_text(encoding="utf-8", errors="replace")
-        for arr, count in (("FX1_ParaDefaultValue", 73), ("FX2_ParaDefaultValue", 73), ("FX3_ParaDefaultValue", 41)):
+        for arr, count in (("FX1_ParaDefaultValue", 71), ("FX2_ParaDefaultValue", 71), ("FX3_ParaDefaultValue", 39)):
             items = _c_array_items(defaults, arr)
             self.assertEqual(len(items), count, f"{arr} length")
-            self.assertEqual(items[count - 6], f"{arr[:-len('ParaDefaultValue')]}Waveod_TS808_ParaDefaultValue")
+            self.assertEqual(items[count - 4], f"{arr[:-len('ParaDefaultValue')]}Waveod_TS808_ParaDefaultValue")
         self.assertEqual(_c_array_items(defaults, "FX1_ParaDefaultValue")[66], "FX1_Z_RackComp_ParaDefaultValue")
         self.assertEqual(_c_array_items(defaults, "FX2_ParaDefaultValue")[66], "FX2_Z_RackComp_ParaDefaultValue")
         self.assertEqual(_c_array_items(defaults, "FX3_ParaDefaultValue")[34], "FX3_Z_Vibrato_ParaDefaultValue")
 
         sync = (audio_dir / "SyncTab.c").read_text(encoding="utf-8", errors="replace")
-        for prefix, count in (("FX1", 73), ("FX2", 73), ("FX3", 41)):
+        for prefix, count in (("FX1", 71), ("FX2", 71), ("FX3", 39)):
             st = _c_array_items(sync, f"{prefix}_SyncTab")
             mx = _c_array_items(sync, f"{prefix}_Max")
             self.assertEqual(len(st), count, f"{prefix}_SyncTab length")
             self.assertEqual(len(mx), count, f"{prefix}_Max length")
-            for k in range(6):
-                self.assertTrue(st[count - 6 + k].startswith(f"{prefix}_Waveod_"), st[count - 6 + k])
-                self.assertTrue(mx[count - 6 + k].startswith(f"{prefix}_Waveod_"), mx[count - 6 + k])
+            for k in range(4):
+                self.assertTrue(st[count - 4 + k].startswith(f"{prefix}_Waveod_"), st[count - 4 + k])
+                self.assertTrue(mx[count - 4 + k].startswith(f"{prefix}_Waveod_"), mx[count - 4 + k])
         self.assertEqual(_c_array_items(sync, "FX1_SyncTab")[66], "FX1_Z_RackComp_SyncTab")
         self.assertEqual(_c_array_items(sync, "FX2_SyncTab")[66], "FX2_Z_RackComp_SyncTab")
         self.assertEqual(_c_array_items(sync, "FX3_SyncTab")[34], "FX3_Z_Vibrato")
@@ -409,7 +405,7 @@ class TestWaveodPorts(unittest.TestCase):
 
     def test_waveod_circuit_drives(self):
         srcs = [WAVEOD_DIR / n for n in (
-            "green_drive.c", "dark_muff_lite.c", "treble_boost.c", "rodent_dist.c", "round_fuzz.c")]
+            "green_drive.c", "treble_boost.c", "rodent_dist.c")]
         out = self._compile_and_run("waveod_drives_test", DRIVE_HARNESS, srcs)
         self.assertIn("WAVEOD_DRIVES_OK", out)
 
