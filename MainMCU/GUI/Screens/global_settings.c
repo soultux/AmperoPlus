@@ -131,21 +131,33 @@ static uint16_t GlobalEQStepParam(uint8_t pidx, uint16_t raw, int8_t dir)
 {
 	uint16_t mn = GetParaMinValGlobalEQ(pidx);
 	uint16_t mx = GetParaMaxValGlobalEQ(pidx);
-	int32_t step = 1;
 	int32_t val = (int32_t)raw;
 
 	if ((pidx == 0U) || (pidx == 2U) || (pidx == 5U))
 	{
-		if (raw <= 1100U)
+		/* Convert raw -> Hz, step in Hz (5/25/100/500 Hz), convert back to raw. */
+		int32_t hz = (raw <= 1100U) ? ((int32_t)raw - 100) : (1000 + ((int32_t)raw - 1100) * 100);
+		int32_t step_hz;
+		if (hz < 200) step_hz = 5;
+		else if (hz < 1000) step_hz = 25;
+		else if (hz < 5000) step_hz = 100;
+		else step_hz = 500;
+		hz += (dir > 0) ? step_hz : -step_hz;
+		if (hz < 20) hz = 20;
+		if (hz > 20000) hz = 20000;
+		if (hz <= 1000)
 		{
-			step = (raw < 300U) ? 5 : 25; /* 5 Hz <= 200 Hz, 25 Hz <= 1 kHz */
+			val = hz + 100;
 		}
 		else
 		{
-			step = (raw <= 1140U) ? 1 : 5; /* 100 Hz <= 5 kHz, 500 Hz <= 20 kHz */
+			val = 1100 + ((hz - 1000) + 50) / 100;
 		}
 	}
-	val += (dir > 0) ? step : -step;
+	else
+	{
+		val += (dir > 0) ? 1 : -1;
+	}
 	if (val < (int32_t)mn) val = (int32_t)mn;
 	if (val > (int32_t)mx) val = (int32_t)mx;
 	return (uint16_t)val;
