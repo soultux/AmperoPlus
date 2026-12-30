@@ -50,6 +50,7 @@ typedef struct
 	float knobHiCutOld;
 	float numLP[3], denLP[3], xLP[3], yLP[3];
 	float numHP[3], denHP[3], xHP[3], yHP[3];
+	uint32_t history_head;
 } CabIrState_t;
 
 /* Multi-instance native VTable API */

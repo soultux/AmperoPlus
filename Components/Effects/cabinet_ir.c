@@ -331,9 +331,16 @@ static float cab_limit(float x, float Line)
 
 static void complex_mul_and_add(float *tmpConv, float *tmpRef)
 {
-    memset(s_tmp_mul_add, 0, sizeof(float) * CABINET_IR_FFT_BUFFER_FLOATS);
-    arm_cmplx_mult_cmplx_f32(tmpConv, tmpRef, s_tmp_mul_add, CABINET_IR_FFT_POINTS);
-    for (uint32_t j = 0; j < CABINET_IR_FFT_BUFFER_FLOATS; j++)
+    s_tmp_add_store[0] += tmpConv[0] * tmpRef[0];
+    s_tmp_add_store[1] += tmpConv[1] * tmpRef[1];
+
+    arm_cmplx_mult_cmplx_f32(
+        tmpConv + 2U,
+        tmpRef + 2U,
+        s_tmp_mul_add + 2U,
+        (CABINET_IR_FFT_POINTS / 2U) - 1U);
+
+    for (uint32_t j = 2U; j < CABINET_IR_FFT_POINTS; j++)
         s_tmp_add_store[j] += s_tmp_mul_add[j];
 }
 
@@ -368,10 +375,11 @@ void cabinet_ir_native_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
             s_tmp_ir_store[2U * j] = IR_wav_data[i * CABINET_IR_FRAME_SAMPLES + j] * CABINET_IR_Q23_SCALE;
         }
         arm_cfft_f32(&arm_cfft_sR_f32_len128, s_tmp_ir_store, 0, 1);
-        for (uint32_t j = 0; j < CABINET_IR_FFT_BUFFER_FLOATS; j++)
-        {
-            st->sdram->ir_fft[i][j] = s_tmp_ir_store[j];
-        }
+        memcpy(st->sdram->ir_fft[i], s_tmp_ir_store,
+               sizeof(float) * CABINET_IR_FFT_POINTS);
+
+        st->sdram->ir_fft[i][1] =
+            s_tmp_ir_store[CABINET_IR_FFT_POINTS];
     }
 
     AllFiterInit(st, knob, 1);
@@ -416,40 +424,38 @@ void cabinet_ir_native_process(void *state, float *data, uint16_t frame_size,
         st->ref_old[i / 2U] = tmp_value;
     }
 
-    memset(s_tmp_store, 0, sizeof(s_tmp_store));
-    {
-        arm_rfft_fast_instance_f32 real_fft;
-        arm_rfft_fast_init_f32(&real_fft, CABINET_IR_FFT_POINTS);
-        arm_rfft_fast_f32(&real_fft, s_ref_frame, s_tmp_store, 0);
-    }
+    arm_rfft_fast_instance_f32 real_fft;
+    arm_rfft_fast_init_f32(&real_fft, CABINET_IR_FFT_POINTS);
+    arm_rfft_fast_f32(&real_fft, s_ref_frame, s_tmp_store, 0);
 
-    s_tmp_store[2U * CABINET_IR_FRAME_SAMPLES] = s_tmp_store[1];
-    s_tmp_store[1] = 0.0f;
-    s_tmp_store[2U * CABINET_IR_FRAME_SAMPLES + 1U] = 0.0f;
-    for (uint32_t i = CABINET_IR_FFT_POINTS + 2U; i < CABINET_IR_FFT_BUFFER_FLOATS; i++)
-    {
-        if (!(i % 2U))
-            s_tmp_store[i] = s_tmp_store[CABINET_IR_FFT_BUFFER_FLOATS - i];
-        else
-            s_tmp_store[i] = -s_tmp_store[CABINET_IR_FFT_BUFFER_FLOATS - i + 2U];
-    }
+    uint32_t head = st->history_head;
+    head = (head == 0U) ? CABINET_IR_PARTITION_COUNT - 1U : head - 1U;
+    st->history_head = head;
+
+    memcpy(st->sdram->convolution_add_array[head],
+           s_tmp_store, sizeof(float) * CABINET_IR_FFT_POINTS);
 
     memset(s_tmp_add_store, 0, sizeof(s_tmp_add_store));
-    for (int i = (int)CABINET_IR_PARTITION_COUNT - 2; i >= 0; i--)
-    {
-        memcpy(st->sdram->convolution_add_array[i + 1],
-               st->sdram->convolution_add_array[i],
-               sizeof(float) * CABINET_IR_FFT_BUFFER_FLOATS);
-        complex_mul_and_add(st->sdram->convolution_add_array[i + 1], st->sdram->ir_fft[i + 1]);
-    }
-    memcpy(st->sdram->convolution_add_array[0], s_tmp_store, sizeof(float) * CABINET_IR_FFT_BUFFER_FLOATS);
-    complex_mul_and_add(st->sdram->convolution_add_array[0], st->sdram->ir_fft[0]);
 
-    arm_cfft_f32(&arm_cfft_sR_f32_len128, s_tmp_add_store, 1, 1);
+    for (uint32_t i = CABINET_IR_PARTITION_COUNT; i > 0U; --i)
+    {
+        uint32_t partition = i - 1U;
+        uint32_t idx = head + partition;
+
+        if (idx >= CABINET_IR_PARTITION_COUNT)
+            idx -= CABINET_IR_PARTITION_COUNT;
+
+        complex_mul_and_add(
+            st->sdram->convolution_add_array[idx],
+            st->sdram->ir_fft[partition]);
+    }
+
+    arm_rfft_fast_f32(&real_fft, s_tmp_add_store, s_ref_frame, 1);
 
     for (size_t i = 0; i < CABINET_IR_FRAME_SAMPLES; i++)
     {
-        s_mic_output[i] = s_tmp_add_store[CABINET_IR_FFT_POINTS + i * 2U];
+        s_mic_output[i] =
+            s_ref_frame[CABINET_IR_FRAME_SAMPLES + i];
     }
 
     MicPhoneTypeSelect(st, s_mic_output, knob);

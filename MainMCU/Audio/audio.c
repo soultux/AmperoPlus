@@ -2434,6 +2434,68 @@ uint8_t PresetParaChange(PresetPara_t *PresetData)
 	return 0;
 }
 
+/* Champs Lab 006: stage the AMP while the DSP still uses the old slot map.
+ * No SetAlgor() here: that would edit the live preset, QA knobs and UI.
+ * The final preset (including the default snapshot) owns the enable bit. */
+static uint8_t cl006_send_off(uint8_t slot, uint16_t model,
+                              const volatile PresetPara_t *preset, uint8_t row)
+{
+    uint16_t params[ALGOR_PARA_NUM] = {0};
+    uint8_t count = GetPareNum(AMP_ALGOR_NUM, model);
+    if (count > ALGOR_PARA_NUM)
+        return 0U;
+    for (uint8_t i = 0; i < count; ++i)
+        params[i] = MCUParaValToADSPParaVal(AMP_ALGOR_NUM, model, i, preset->AlgorPresetPara[row][i]);
+    for (uint8_t attempt = 0; attempt < 6U; ++attempt)
+    {
+        if (attempt)
+            H_Delay(5);
+        if (ADSP_SetAlgorParam(slot, model, 0U, params))
+        {
+            H_Delay(100);
+            return 1U;
+        }
+    }
+    return 0U;
+}
+
+static uint8_t cl006_stage_amp(const PresetPara_t *next, const PresetExtSlots_t *map)
+{
+    uint8_t src = EXT_SLOTS_COUNT, dst = EXT_SLOTS_COUNT;
+    const volatile PresetPara_t *live = &HardwareParamter.PresetPara;
+    if (!s_ext_slots_initialized)
+        return 1U;
+    for (uint8_t i = 0; i < EXT_SLOTS_COUNT; ++i)
+    {
+        if (GetSlotCategory(i) == AMP_ALGOR_NUM)
+        {
+            if (src != EXT_SLOTS_COUNT)
+                return 1U; /* ambiguous multi-AMP layout: leave unchanged */
+            src = i;
+        }
+        if (map->slot[i].category == AMP_ALGOR_NUM)
+        {
+            if (dst != EXT_SLOTS_COUNT)
+                return 1U;
+            dst = i;
+        }
+    }
+    if (src == EXT_SLOTS_COUNT || dst == EXT_SLOTS_COUNT)
+        return 1U;
+    uint16_t a = live->LoadAlgorNum[src], b = next->LoadAlgorNum[dst];
+    uint8_t a_nam = (a >= AMP_NATIVE_NAM_A2_BASE && a < AMP_NATIVE_NAM_A2_END);
+    uint8_t b_nam = (b >= AMP_NATIVE_NAM_A2_BASE && b < AMP_NATIVE_NAM_A2_END);
+    if (!((ExtEffectIsLegacyClone(AMP_ALGOR_NUM, a) && b_nam) ||
+          (a_nam && ExtEffectIsLegacyClone(AMP_ALGOR_NUM, b))))
+        return 1U;
+
+    /* Even an OFF model can own AMP memory. Never rely on cached weights. */
+    InvalidateNamA2Cache();
+    if (!cl006_send_off(src, a, live, src))
+        return 0U;
+    return cl006_send_off(src, b, next, dst);
+}
+
 uint8_t ReadParaSet(uint8_t PresetNum, 
 					uint8_t flag, 
 					PresetPara_t *PresetPara)
@@ -2499,6 +2561,8 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 	{
 		if(PresetPara == (&HardwareParamter.PresetPara))
 		{
+			if (!cl006_stage_amp(&PresetParaTemp, &ext_tmp))
+				return 1U;
 			for(int i=0;i<(sizeof(PresetPara_t));i++)
 				((uint8_t *)(&HardwareParamter.PresetPara))[i] = ((uint8_t *)(&PresetParaTemp))[i];
 
