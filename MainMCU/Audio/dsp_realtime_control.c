@@ -90,6 +90,9 @@ typedef enum _SPI_CMD_ADDR
     ADDR_SNAPSHOT_DELTA   = 0x30010052,
     ADDR_SNAPSHOT_COMMIT  = 0x30010053,
     ADDR_SET_SLOT_CONFIG  = 0x30010060,
+    ADDR_MOD_CONFIG_CHUNK = 0x30010061,
+    ADDR_MOD_CONFIG_COMMIT = 0x30010062,
+    ADDR_MOD_TRIGGER      = 0x30010063,
 
     ADDR_GET_LOOP_PLAY_VOL = 0x30020001,
     ADDR_SET_LOOP_PLAY_VOL,
@@ -1018,6 +1021,54 @@ uint8_t ADSP_SetSlotCategory(uint8_t slot_idx, uint8_t category)
     nib[2] = (uint8_t)(category & 0x0FU);
     nib[3] = (uint8_t)((category >> 4) & 0x0FU);
     ack = adsp_send_snapshot_frame(ADDR_SET_SLOT_CONFIG, nib, 4U);
+    StartTouchRead();
+    return ack;
+}
+
+uint8_t ADSP_SendModConfigChunk(uint8_t ChunkIdx, const uint8_t *Bytes, uint8_t ByteCount)
+{
+    uint8_t nib[64];
+    uint16_t w = 0U;
+    uint8_t i;
+    uint8_t ack;
+
+    if (!Bytes || (ByteCount > 28U))
+    {
+        return 0U;
+    }
+    nib[w++] = (uint8_t)(ChunkIdx & 0x0FU);
+    nib[w++] = (uint8_t)((ChunkIdx >> 4) & 0x0FU);
+    for (i = 0U; i < ByteCount; i++)
+    {
+        nib[w++] = (uint8_t)(Bytes[i] & 0x0FU);
+        nib[w++] = (uint8_t)((Bytes[i] >> 4) & 0x0FU);
+    }
+    StopTouchRead();
+    ack = adsp_send_snapshot_frame(ADDR_MOD_CONFIG_CHUNK, nib, w);
+    StartTouchRead();
+    return ack;
+}
+
+uint8_t ADSP_SendModConfigCommit(uint8_t Restart)
+{
+    uint8_t nib[2];
+    uint8_t ack;
+    nib[0] = (uint8_t)(Restart & 0x0FU);
+    nib[1] = 0U;
+    StopTouchRead();
+    ack = adsp_send_snapshot_frame(ADDR_MOD_CONFIG_COMMIT, nib, 1U);
+    StartTouchRead();
+    return ack;
+}
+
+uint8_t ADSP_ModTrigger(uint8_t ModIdx, uint8_t Action)
+{
+    uint8_t nib[2];
+    uint8_t ack;
+    nib[0] = (uint8_t)(ModIdx & 0x0FU);
+    nib[1] = (uint8_t)(Action & 0x0FU);
+    StopTouchRead();
+    ack = adsp_send_snapshot_frame(ADDR_MOD_TRIGGER, nib, 2U);
     StartTouchRead();
     return ack;
 }

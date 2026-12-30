@@ -17,6 +17,8 @@ typedef void (*NativeFxProcessFn)(void *state, float *data, uint16_t frame_size,
                                   uint8_t *module_switch, uint16_t *tap_tempo,
                                   uint16_t *ext_param);
 
+typedef void (*NativeFxPollFn)(void *state, volatile uint16_t *knob, uint16_t *tap_tempo);
+
 typedef struct
 {
 	uint8_t           category;    /* EXT_CAT_* */
@@ -26,6 +28,7 @@ typedef struct
 	uint8_t           est_cpu_pct; /* Static DSP CPU load estimate (%) */
 	NativeFxInitFn    init;
 	NativeFxProcessFn process;
+	NativeFxPollFn    poll;        /* optional per-block housekeeping (waveod drives) */
 } EffectVTable_t;
 
 const EffectVTable_t *NativeFxLookup(uint8_t category, uint16_t effect_id);

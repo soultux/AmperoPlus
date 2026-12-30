@@ -12,6 +12,7 @@
 #include "Custom/ZoomMS70-CDR/zoom_lofi_delay.h"
 #include "Custom/poly_whammy.h"
 #include "Custom/barber_pha.h"
+#include "Custom/waveod/waveod_drive.h"
 
 #ifndef NATIVE_FX_HOST_TEST
 #include "cabinet_ir.h"
@@ -155,6 +156,96 @@ static const EffectVTable_t s_native_fx_table[] = {
 		EXT_CAT_FX2, FX2_NATIVE_Z_RACKCOMP_ID,
 		(uint32_t)sizeof(ZoomRackCompState_t), 0U, 2U,
 		zoom_rack_comp_init, zoom_rack_comp_process
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX1, FX1_NATIVE_WAVEOD_TS808_ID,
+		(uint32_t)sizeof(WaveodGreenState_t), (uint32_t)sizeof(dk_work), 13U,
+		waveod_green_init, waveod_green_process, waveod_green_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX1, FX1_NATIVE_WAVEOD_MUFF_ID,
+		(uint32_t)sizeof(WaveodMuffState_t), (uint32_t)sizeof(dk_work), 16U,
+		waveod_muff_init, waveod_muff_process, waveod_muff_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX1, FX1_NATIVE_WAVEOD_TREBLE_ID,
+		(uint32_t)sizeof(WaveodTrebleState_t), (uint32_t)sizeof(dk_work), 15U,
+		waveod_treble_init, waveod_treble_process, waveod_treble_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX1, FX1_NATIVE_WAVEOD_RAT_ID,
+		(uint32_t)sizeof(WaveodRodentState_t), (uint32_t)sizeof(dk_work), 18U,
+		waveod_rodent_init, waveod_rodent_process, waveod_rodent_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX1, FX1_NATIVE_WAVEOD_FUZZ_ID,
+		(uint32_t)sizeof(WaveodFuzzState_t), (uint32_t)sizeof(dk_work), 21U,
+		waveod_fuzz_init, waveod_fuzz_process, waveod_fuzz_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_TS808_ID,
+		(uint32_t)sizeof(WaveodGreenState_t), (uint32_t)sizeof(dk_work), 13U,
+		waveod_green_init, waveod_green_process, waveod_green_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_MUFF_ID,
+		(uint32_t)sizeof(WaveodMuffState_t), (uint32_t)sizeof(dk_work), 16U,
+		waveod_muff_init, waveod_muff_process, waveod_muff_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_TREBLE_ID,
+		(uint32_t)sizeof(WaveodTrebleState_t), (uint32_t)sizeof(dk_work), 15U,
+		waveod_treble_init, waveod_treble_process, waveod_treble_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_RAT_ID,
+		(uint32_t)sizeof(WaveodRodentState_t), (uint32_t)sizeof(dk_work), 18U,
+		waveod_rodent_init, waveod_rodent_process, waveod_rodent_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX2, FX2_NATIVE_WAVEOD_FUZZ_ID,
+		(uint32_t)sizeof(WaveodFuzzState_t), (uint32_t)sizeof(dk_work), 21U,
+		waveod_fuzz_init, waveod_fuzz_process, waveod_fuzz_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_TS808_ID,
+		(uint32_t)sizeof(WaveodGreenState_t), (uint32_t)sizeof(dk_work), 13U,
+		waveod_green_init, waveod_green_process, waveod_green_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_MUFF_ID,
+		(uint32_t)sizeof(WaveodMuffState_t), (uint32_t)sizeof(dk_work), 16U,
+		waveod_muff_init, waveod_muff_process, waveod_muff_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_TREBLE_ID,
+		(uint32_t)sizeof(WaveodTrebleState_t), (uint32_t)sizeof(dk_work), 15U,
+		waveod_treble_init, waveod_treble_process, waveod_treble_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_RAT_ID,
+		(uint32_t)sizeof(WaveodRodentState_t), (uint32_t)sizeof(dk_work), 18U,
+		waveod_rodent_init, waveod_rodent_process, waveod_rodent_poll
+	},
+	/* waveod circuit drive */
+	{
+		EXT_CAT_FX3, FX3_NATIVE_WAVEOD_FUZZ_ID,
+		(uint32_t)sizeof(WaveodFuzzState_t), (uint32_t)sizeof(dk_work), 21U,
+		waveod_fuzz_init, waveod_fuzz_process, waveod_fuzz_poll
 	},
 	/* NR: Native Noise Gate */
 	{

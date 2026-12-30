@@ -81,6 +81,11 @@ enum {
 	FX1_TYPE_Z_Pitch_SHFT,
 	FX1_TYPE_Z_Vibrato,
 	FX1_TYPE_Z_RackComp,
+	FX1_TYPE_Waveod_TS808,
+	FX1_TYPE_Waveod_Muff,
+	FX1_TYPE_Waveod_Treble,
+	FX1_TYPE_Waveod_Rat,
+	FX1_TYPE_Waveod_Fuzz,
 };
 
 enum {
@@ -152,6 +157,11 @@ enum {
 	FX2_TYPE_Z_Pitch_SHFT,
 	FX2_TYPE_Z_Vibrato,
 	FX2_TYPE_Z_RackComp,
+	FX2_TYPE_Waveod_TS808,
+	FX2_TYPE_Waveod_Muff,
+	FX2_TYPE_Waveod_Treble,
+	FX2_TYPE_Waveod_Rat,
+	FX2_TYPE_Waveod_Fuzz,
 };
 
 enum {
@@ -343,6 +353,11 @@ enum {
 	FX3_TYPE_Barber_Pha,
 	FX3_TYPE_Z_Pitch_SHFT,
 	FX3_TYPE_Z_Vibrato,
+	FX3_TYPE_Waveod_TS808,
+	FX3_TYPE_Waveod_Muff,
+	FX3_TYPE_Waveod_Treble,
+	FX3_TYPE_Waveod_Rat,
+	FX3_TYPE_Waveod_Fuzz,
 };
 
 enum {
@@ -457,6 +472,11 @@ enum {
 	FX1_TYPE_Z_Pitch_SHFT_PC_Encode = 0x0203,
 	FX1_TYPE_Z_Vibrato_PC_Encode = 0x0204,
 	FX1_TYPE_Z_RackComp_PC_Encode = 0x0205,
+	FX1_TYPE_Waveod_TS808_PC_Encode = 0x0300,
+	FX1_TYPE_Waveod_Muff_PC_Encode = 0x0301,
+	FX1_TYPE_Waveod_Treble_PC_Encode = 0x0302,
+	FX1_TYPE_Waveod_Rat_PC_Encode = 0x0303,
+	FX1_TYPE_Waveod_Fuzz_PC_Encode = 0x0304,
 };
 
 #define FX2_CATEGORY_OD 0x0000
@@ -533,6 +553,11 @@ enum {
 	FX2_TYPE_Z_Pitch_SHFT_PC_Encode = 0x0203,
 	FX2_TYPE_Z_Vibrato_PC_Encode = 0x0204,
 	FX2_TYPE_Z_RackComp_PC_Encode = 0x0205,
+	FX2_TYPE_Waveod_TS808_PC_Encode = 0x0310,
+	FX2_TYPE_Waveod_Muff_PC_Encode = 0x0311,
+	FX2_TYPE_Waveod_Treble_PC_Encode = 0x0312,
+	FX2_TYPE_Waveod_Rat_PC_Encode = 0x0313,
+	FX2_TYPE_Waveod_Fuzz_PC_Encode = 0x0314,
 };
 
 #define AMP_CATEGORY_Clean 0x0000
@@ -743,6 +768,11 @@ enum {
 	FX3_TYPE_Barber_Pha_PC_Encode = FX3_CATEGORY_Mod + 19,
 	FX3_TYPE_Z_Pitch_SHFT_PC_Encode = FX3_CATEGORY_Mod + 20,
 	FX3_TYPE_Z_Vibrato_PC_Encode = FX3_CATEGORY_Mod + 21,
+	FX3_TYPE_Waveod_TS808_PC_Encode = FX3_CATEGORY_Mod + 22,
+	FX3_TYPE_Waveod_Muff_PC_Encode = FX3_CATEGORY_Mod + 23,
+	FX3_TYPE_Waveod_Treble_PC_Encode = FX3_CATEGORY_Mod + 24,
+	FX3_TYPE_Waveod_Rat_PC_Encode = FX3_CATEGORY_Mod + 25,
+	FX3_TYPE_Waveod_Fuzz_PC_Encode = FX3_CATEGORY_Mod + 26,
 };
 
 enum {

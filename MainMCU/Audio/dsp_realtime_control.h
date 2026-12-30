@@ -102,6 +102,9 @@ uint8_t ADSP_ApplySnapshot(uint8_t SnapIdx, uint16_t BypassMask, uint16_t PatchV
                            uint16_t TapTempoMs, const SnapshotDelta_t *Deltas, uint16_t DeltaCount);
 uint8_t ADSP_SetAllSlotCategories(const uint8_t categories[EXT_SLOTS_COUNT]);
 uint8_t ADSP_SetSlotCategory(uint8_t slot_idx, uint8_t category);
+uint8_t ADSP_SendModConfigChunk(uint8_t ChunkIdx, const uint8_t *Bytes, uint8_t ByteCount);
+uint8_t ADSP_SendModConfigCommit(uint8_t Restart);
+uint8_t ADSP_ModTrigger(uint8_t ModIdx, uint8_t Action);
 uint8_t ADSP_GetAlgorOFFON(__IO uint16_t *ModelOFFON);
 uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData);
 uint8_t ADSP_GetPresetPara(ADSPSharePara_t *PresetData);

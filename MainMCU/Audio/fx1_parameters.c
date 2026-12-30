@@ -211,6 +211,21 @@ const uint8_t * const FX1_Z_Vibrato_Name[] = {
 const uint8_t * const FX1_Z_RackComp_Name[] = {
 (uint8_t*)"Thresh",(uint8_t*)"Ratio",(uint8_t*)"Level",(uint8_t*)"Attack"
 };
+const uint8_t * const FX1_Waveod_TS808_Name[] = {
+(uint8_t*)"Drive",(uint8_t*)"Tone",(uint8_t*)"Level"
+};
+const uint8_t * const FX1_Waveod_Muff_Name[] = {
+(uint8_t*)"Sustain",(uint8_t*)"Tone",(uint8_t*)"Volume"
+};
+const uint8_t * const FX1_Waveod_Treble_Name[] = {
+(uint8_t*)"Boost"
+};
+const uint8_t * const FX1_Waveod_Rat_Name[] = {
+(uint8_t*)"Distortion",(uint8_t*)"Filter",(uint8_t*)"Volume",(uint8_t*)"Quality"
+};
+const uint8_t * const FX1_Waveod_Fuzz_Name[] = {
+(uint8_t*)"Fuzz",(uint8_t*)"Volume",(uint8_t*)"Quality"
+};
 const uint8_t *const *const FX1_AlgorParaName[FX1_ALGOR_AMOUNT] = {
 	FX1_Comprosso_Name,
 	FX1_Squeezer_Name,
@@ -278,8 +293,13 @@ const uint8_t *const *const FX1_AlgorParaName[FX1_ALGOR_AMOUNT] = {
 	FX1_Barber_Pha_Name,
 	FX1_Z_Pitch_SHFT_Name,
 	FX1_Z_Vibrato_Name,
-	FX1_Z_RackComp_Name,
+	FX1_Waveod_TS808_Name,
+	FX1_Waveod_Muff_Name,
+	FX1_Waveod_Treble_Name,
+	FX1_Waveod_Rat_Name,
+	FX1_Waveod_Fuzz_Name,
 };
+
 
 #define FX1_GET_PARA_NUM(x)	(sizeof((x))/sizeof((x)[0]))
 const uint8_t FX1_AlgorParaNum[FX1_ALGOR_AMOUNT] = {
@@ -352,8 +372,13 @@ const uint8_t FX1_AlgorParaNum[FX1_ALGOR_AMOUNT] = {
 	FX1_GET_PARA_NUM(FX1_Barber_Pha_Name),
 	FX1_GET_PARA_NUM(FX1_Z_Pitch_SHFT_Name),
 	FX1_GET_PARA_NUM(FX1_Z_Vibrato_Name),
-	FX1_GET_PARA_NUM(FX1_Z_RackComp_Name),
+	FX1_GET_PARA_NUM(FX1_Waveod_TS808_Name),
+	FX1_GET_PARA_NUM(FX1_Waveod_Muff_Name),
+	FX1_GET_PARA_NUM(FX1_Waveod_Treble_Name),
+	FX1_GET_PARA_NUM(FX1_Waveod_Rat_Name),
+	FX1_GET_PARA_NUM(FX1_Waveod_Fuzz_Name),
 };
+
 
 const uint8_t *GetParaNameFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNum)
 {
@@ -576,6 +601,10 @@ uint8_t *GetParaValDisplayFX1(uint16_t algorType, uint16_t algor, uint8_t ParaNu
 		case ((((uint16_t)(FX1_TYPE_Z_RackComp))<<8) | ((uint16_t)(2-1))):
 		case ((((uint16_t)(FX1_TYPE_Z_RackComp))<<8) | ((uint16_t)(4-1))):
 			zoom_fmt_offset1(val, paraNameFX1);
+			break;
+		case ((((uint16_t)(FX1_TYPE_Waveod_Rat))<<8) | ((uint16_t)(4-1))):
+		case ((((uint16_t)(FX1_TYPE_Waveod_Fuzz))<<8) | ((uint16_t)(3-1))):
+			StrCopy(paraNameFX1, (uint8_t*)((val >= 50) ? "4x" : "2x"));
 			break;
 		default:
 			ValToStr6(val, paraNameFX1);
@@ -838,6 +867,26 @@ const uint8_t *GetAlgorNameFX1(uint16_t algorType, uint16_t algor)
 		else if(algor == FX1_TYPE_Z_RackComp)
 		{
 			return (const uint8_t *)"RackComp";
+		}
+		else if(algor == FX1_TYPE_Waveod_TS808)
+		{
+			return (const uint8_t *)"TS808 Ckt";
+		}
+		else if(algor == FX1_TYPE_Waveod_Muff)
+		{
+			return (const uint8_t *)"Muff Lite";
+		}
+		else if(algor == FX1_TYPE_Waveod_Treble)
+		{
+			return (const uint8_t *)"Treble Ckt";
+		}
+		else if(algor == FX1_TYPE_Waveod_Rat)
+		{
+			return (const uint8_t *)"RAT Ckt";
+		}
+		else if(algor == FX1_TYPE_Waveod_Fuzz)
+		{
+			return (const uint8_t *)"Fuzz Ckt";
 		}
 		else
 		{

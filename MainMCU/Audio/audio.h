@@ -288,6 +288,11 @@ void RecallSnapshot(uint8_t snap_idx);
 void RecallSnapshotNext(void);
 void RecallSnapshotPrev(void);
 void SnapshotSyncLiveToActive(void);
+/* Snapshots 2.0 (Build 013): copy/revert and "edit affects all snapshots" */
+uint8_t SnapshotCopy(uint8_t src, uint8_t dst);
+uint8_t SnapshotRevertActiveToSaved(void);
+void SnapshotSetEditAll(uint8_t on);
+uint8_t SnapshotGetEditAll(void);
 
 /* Any Effect in Any Block (Plan 5) generic slot routing & resource gating */
 uint8_t GetSlotCategory(uint8_t slot_idx);

@@ -9,6 +9,7 @@
 #include "nam_a2_engine.h"
 #include "snapshot.h"
 #include "ext_slots.h"
+#include "modulators.h"
 
 typedef struct
 {
@@ -21,6 +22,7 @@ typedef struct
 } DspSnapshotStage_t;
 
 static DspSnapshotStage_t s_dsp_snap_stage;
+static ModDspConfig_t s_dsp_mod_stage;
 
 sys_param_struct _param;
 
@@ -154,6 +156,9 @@ void MIDI_write_data(uint32_t addr, __IO uint8_t *rec_data, __IO uint8_t *send_d
         case ADDR_SNAPSHOT_DELTA:
         case ADDR_SNAPSHOT_COMMIT:
         case ADDR_SET_SLOT_CONFIG:
+        case ADDR_MOD_CONFIG_CHUNK:
+        case ADDR_MOD_CONFIG_COMMIT:
+        case ADDR_MOD_TRIGGER:
             send_data[count++] = ack;
             break;
         case ADDR_CHECK_DRUM_PIN:            
@@ -989,6 +994,39 @@ static int Process1(msg_struct *msg)
             }
             break;
         }
+        case ADDR_MOD_CONFIG_CHUNK:
+        {
+            uint8_t cidx_lo = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            uint8_t cidx_hi = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            uint8_t cidx = (uint8_t)(cidx_lo | (cidx_hi << 4));
+            uint16_t off = (uint16_t)cidx * MOD_CONFIG_CHUNK_BYTES;
+            if (off < (uint16_t)sizeof(ModDspConfig_t))
+            {
+                uint16_t remain = (uint16_t)(sizeof(ModDspConfig_t) - off);
+                uint16_t n = (remain > MOD_CONFIG_CHUNK_BYTES) ? MOD_CONFIG_CHUNK_BYTES : remain;
+                uint8_t *dst = (uint8_t *)&s_dsp_mod_stage;
+                for (uint16_t k = 0U; k < n; k++)
+                {
+                    uint8_t lo = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+                    uint8_t hi = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+                    dst[off + k] = (uint8_t)(lo | (hi << 4));
+                }
+            }
+            break;
+        }
+        case ADDR_MOD_CONFIG_COMMIT:
+        {
+            uint8_t restart = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            ModEngineSetConfig(&s_dsp_mod_stage, restart);
+            break;
+        }
+        case ADDR_MOD_TRIGGER:
+        {
+            uint8_t m = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            uint8_t action = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            ModEngineTrigger(m, action);
+            break;
+        }
         case ADDR_SET_PRESET_PARA :
             tmp_id = msg->msg_buff[count++];
             if(tmp_id == 1)
@@ -1324,6 +1362,7 @@ void msg_process_task(void)
     {
         Process1(read_msg);
     }
+    native_fx_poll_all();
 }
 
 void init_msg(void)

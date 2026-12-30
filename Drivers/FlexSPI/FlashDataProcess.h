@@ -12,6 +12,7 @@
 #include "snapshot.h"
 #include "ext_slots.h"
 #include "champs_settings.h"
+#include "modulators.h"
 #include "w25q64_flexspi.h"
 
 uint8_t FlashDataProcessInit(void);
@@ -40,6 +41,8 @@ uint8_t ReadFlashPresetExtSlots(uint32_t BankNum, PresetExtSlots_t *Data);
 uint8_t WriteFlashPresetExtSlots(uint32_t BankNum, PresetExtSlots_t *Data);
 uint8_t ReadFlashChampsSettings(ChampsSettings_t *Data);
 uint8_t WriteFlashChampsSettings(ChampsSettings_t *Data);
+uint8_t ReadFlashPresetModulators(uint32_t BankNum, PresetModulators_t *Data);
+uint8_t WriteFlashPresetModulators(uint32_t BankNum, PresetModulators_t *Data);
 
 uint8_t ReadGlobalData(GlobalPara_t *GlobalPara);
 uint8_t WriteGlobalData(GlobalPara_t *GlobalPara);

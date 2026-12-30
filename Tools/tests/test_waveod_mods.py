@@ -1,0 +1,308 @@
+"""Host tests for Build 013 portable DSP code ported from waveod (MIT):
+- circuit-model drives (Green Drive / Dark Muff Lite / Treble Boost / Rodent Dist / Round Fuzz)
+- modulators engine (LFO / ENV / SEQ / ADSR + PICK trigger + additive routes).
+"""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EFFECTS_DIR = REPO_ROOT / "Components" / "Effects"
+WAVEOD_DIR = EFFECTS_DIR / "Custom" / "waveod"
+
+DRIVE_HARNESS = r'''
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "Custom/waveod/waveod_drive.h"
+
+static int run_one(const char *name,
+                   void (*init)(void *, void *, uint32_t, volatile uint16_t *, uint16_t *),
+                   void (*process)(void *, float *, uint16_t, volatile uint16_t *, uint8_t *, uint8_t *, uint16_t *, uint16_t *),
+                   void (*poll)(void *, volatile uint16_t *, uint16_t *),
+                   unsigned state_bytes, uint16_t *kv)
+{
+    static uint8_t state[20000] __attribute__((aligned(8)));
+    static dk_work work;
+    uint16_t tap = 500;
+    uint8_t on = 1, byp = 0;
+    float buf[128];
+    int i, b;
+    double sum_tail = 0.0, sum_all = 0.0;
+    memset(state, 0, state_bytes);
+    memset(&work, 0, sizeof(work));
+    init(state, &work, sizeof(work), kv, &tap);
+    for (b = 0; b < 220; b++) {
+        if (b == 100) {
+            uint16_t old = kv[0];
+            kv[0] = (uint16_t)((old + 40) % 256);
+            for (i = 0; i < 5; i++) poll(state, kv, &tap);
+        }
+        for (i = 0; i < 64; i++) {
+            double ph = (double)(b * 64 + i) * 2.0 * 3.141592653589793 * 220.0 / 44100.0;
+            float x = (float)(0.3 * sin(ph));
+            buf[2 * i] = x;
+            buf[2 * i + 1] = x;
+        }
+        process(state, buf, 128, kv, &byp, &on, &tap, NULL);
+        for (i = 0; i < 128; i++) {
+            double v;
+            if (!isfinite(buf[i])) {
+                printf("%s: NON-FINITE block %d\n", name, b);
+                return 1;
+            }
+            v = (double)buf[i];
+            sum_all += v * v;
+            if (b >= 200) sum_tail += v * v;
+        }
+    }
+    if (!(sum_all > 1e-8) || !(sum_tail > 1e-10)) {
+        printf("%s: silent or collapsed output (all=%g tail=%g)\n", name, sum_all, sum_tail);
+        return 1;
+    }
+    printf("%s: rms=%g tail_rms=%g\n", name, sqrt(sum_all / (220.0 * 128.0)), sqrt(sum_tail / (20.0 * 128.0)));
+    return 0;
+}
+
+int main(void)
+{
+    uint16_t k1[6] = {128, 128, 128, 0, 0, 0};
+    uint16_t k2[6] = {179, 102, 128, 0, 0, 0};
+    uint16_t k3[6] = {179, 0, 0, 0, 0, 0};
+    uint16_t k4[6] = {128, 77, 128, 0, 0, 0};
+    uint16_t k5[6] = {255, 128, 0, 0, 0, 0};
+    int rc = 0;
+    rc |= run_one("green", waveod_green_init, waveod_green_process, waveod_green_poll, (unsigned)sizeof(WaveodGreenState_t), k1);
+    rc |= run_one("muff", waveod_muff_init, waveod_muff_process, waveod_muff_poll, (unsigned)sizeof(WaveodMuffState_t), k2);
+    rc |= run_one("treble", waveod_treble_init, waveod_treble_process, waveod_treble_poll, (unsigned)sizeof(WaveodTrebleState_t), k3);
+    rc |= run_one("rodent", waveod_rodent_init, waveod_rodent_process, waveod_rodent_poll, (unsigned)sizeof(WaveodRodentState_t), k4);
+    rc |= run_one("fuzz", waveod_fuzz_init, waveod_fuzz_process, waveod_fuzz_poll, (unsigned)sizeof(WaveodFuzzState_t), k5);
+    if (sizeof(WaveodGreenState_t) > 16U * 1024U) { printf("green state too big\n"); rc = 1; }
+    if (sizeof(WaveodMuffState_t) > 16U * 1024U) { printf("muff state too big\n"); rc = 1; }
+    if (sizeof(WaveodRodentState_t) > 16U * 1024U) { printf("rodent state too big\n"); rc = 1; }
+    if (rc == 0) printf("WAVEOD_DRIVES_OK\n");
+    return rc;
+}
+'''
+
+MOD_ENGINE_HARNESS = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "modulators.h"
+
+static void set_route(ModDspConfig_t *cfg, int k, int mod, int slot, int param, int span, int maxv)
+{
+    cfg->route[k].enabled = 1U;
+    cfg->route[k].mod = (uint8_t)mod;
+    cfg->route[k].slot = (uint8_t)slot;
+    cfg->route[k].param = (uint8_t)param;
+    cfg->route[k].span = (uint16_t)span;
+    cfg->route[k].max = (uint16_t)maxv;
+}
+
+static void fill_tone(float *audio, int frames, int block, float amp)
+{
+    int i;
+    for (i = 0; i < frames; i++) {
+        float s = amp * sinf((float)(block * frames + i) * 0.11f);
+        audio[2 * i] = s;
+        audio[2 * i + 1] = s;
+    }
+}
+
+int main(void)
+{
+    PresetModulators_t pm;
+    ModDspConfig_t cfg;
+    uint16_t params[MOD_BLOCK_COUNT][MOD_PARAMS_PER_BLOCK];
+    float audio[128];
+    int t;
+
+    ModulatorsInitDefault(&pm);
+    assert(ModulatorsIsValid(&pm) == 1U);
+    assert(sizeof(PresetModulators_t) == 312U);
+    assert(sizeof(ModDspConfig_t) == 304U);
+    pm.mod[0].type = MOD_TYPE_LFO;
+    pm.route[0].enabled = 1U;
+    pm.route[0].slot = 2U;
+    pm.route[0].param = 0U;
+    pm.route[0].depth = 50U;
+    ModulatorsRefreshCrc(&pm);
+    assert(ModulatorsIsValid(&pm) == 1U);
+    pm.crc16 ^= 1U;
+    assert(ModulatorsIsValid(&pm) == 0U);
+
+    /* LFO sweep: 10 Hz, base 10, max 255, span 127 -> reaches >110 and returns near base */
+    ModEngineReset();
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mod[0].type = MOD_TYPE_LFO;
+    cfg.mod[0].shape = MOD_SHAPE_SINE;
+    cfg.mod[0].rate = 1000U;
+    set_route(&cfg, 0, 0, 0, 0, 127, 255);
+    ModEngineSetConfig(&cfg, 1U);
+    {
+        uint16_t lo = 65535U, hi = 0U;
+        for (t = 0; t < 120; t++) {
+            unsigned i, j;
+            for (i = 0; i < MOD_BLOCK_COUNT; i++)
+                for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 10U;
+            fill_tone(audio, 64, t, 0.1f);
+            ModEngineRun(audio, 128U, 500U, params);
+            assert(params[0][0] >= 10U && params[0][0] <= 137U);
+            if (params[0][0] < lo) lo = params[0][0];
+            if (params[0][0] > hi) hi = params[0][0];
+        }
+        assert(lo < 20U);
+        assert(hi > 110U);
+    }
+
+    /* Two routes on the same param add up and clamp at max */
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mod[0].type = MOD_TYPE_LFO;
+    cfg.mod[0].shape = MOD_SHAPE_SQUARE;
+    cfg.mod[0].rate = 1000U;
+    cfg.mod[1].type = MOD_TYPE_LFO;
+    cfg.mod[1].shape = MOD_SHAPE_SQUARE;
+    cfg.mod[1].rate = 1000U;
+    set_route(&cfg, 0, 0, 0, 0, 200, 255);
+    set_route(&cfg, 1, 1, 0, 0, 200, 255);
+    ModEngineSetConfig(&cfg, 1U);
+    {
+        unsigned i, j;
+        for (i = 0; i < MOD_BLOCK_COUNT; i++)
+            for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 50U;
+        fill_tone(audio, 64, 0, 0.0f);
+        for (t = 0; t < 200; t++) {
+            for (i = 0; i < MOD_BLOCK_COUNT; i++)
+                for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 50U;
+            ModEngineRun(audio, 128U, 500U, params);
+            assert(params[0][0] >= 50U && params[0][0] <= 255U);
+            if (params[0][0] == 255U) break;
+        }
+        assert(params[0][0] == 255U);
+    }
+
+    /* ENV follows loud input up and quiet input down */
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mod[0].type = MOD_TYPE_ENV;
+    cfg.mod[0].sens = 20U; /* 0 dB */
+    cfg.mod[0].attack = 5U;
+    cfg.mod[0].release = 50U;
+    set_route(&cfg, 0, 0, 1, 2, 255, 255);
+    ModEngineSetConfig(&cfg, 1U);
+    {
+        unsigned i, j;
+        uint16_t hot = 0U, cold = 0U;
+        for (t = 0; t < 60; t++) {
+            for (i = 0; i < MOD_BLOCK_COUNT; i++)
+                for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 0U;
+            fill_tone(audio, 64, t, (t < 30) ? 0.5f : 0.0f);
+            ModEngineRun(audio, 128U, 500U, params);
+        }
+        for (i = 0; i < 1U; i++) { }
+        hot = params[1][2];
+        for (t = 0; t < 300; t++) {
+            for (i = 0; i < MOD_BLOCK_COUNT; i++)
+                for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 0U;
+            fill_tone(audio, 64, t, 0.0f);
+            ModEngineRun(audio, 128U, 500U, params);
+        }
+        cold = params[1][2];
+        assert(cold < hot);
+        assert(cold == 0U);
+    }
+
+    /* ADSR pick trigger: a guitar burst fires the one-shot */
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mod[0].type = MOD_TYPE_ADSR;
+    cfg.mod[0].trig = MOD_TRIG_PICK;
+    cfg.mod[0].attack = 5U;
+    cfg.mod[0].decay = 30U;
+    cfg.mod[0].sustain = 50U;
+    cfg.mod[0].release = 50U;
+    cfg.mod[0].hold = 30U;
+    cfg.mod[0].thresh = 30U; /* -30 dB */
+    set_route(&cfg, 0, 0, 2, 0, 255, 255);
+    ModEngineSetConfig(&cfg, 1U);
+    {
+        unsigned i, j;
+        int peak_seen = 0, rest_seen = 0;
+        for (t = 0; t < 400; t++) {
+            for (i = 0; i < MOD_BLOCK_COUNT; i++)
+                for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 0U;
+            if (t >= 5 && t < 7) fill_tone(audio, 64, t, 0.6f);
+            else fill_tone(audio, 64, t, 0.0f);
+            ModEngineRun(audio, 128U, 500U, params);
+            if (params[2][0] > 80U) peak_seen = 1;
+            if ((t > 300) && (params[2][0] == 0U)) rest_seen = 1;
+        }
+        assert(peak_seen == 1);
+        assert(rest_seen == 1);
+    }
+
+    /* ADSR tap trigger via ModEngineTrigger */
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mod[0].type = MOD_TYPE_ADSR;
+    cfg.mod[0].trig = MOD_TRIG_SHOT;
+    cfg.mod[0].attack = 5U;
+    cfg.mod[0].decay = 20U;
+    cfg.mod[0].sustain = 70U;
+    cfg.mod[0].release = 40U;
+    cfg.mod[0].hold = 20U;
+    set_route(&cfg, 0, 0, 3, 0, 255, 255);
+    ModEngineSetConfig(&cfg, 1U);
+    {
+        unsigned i, j;
+        int seen = 0;
+        ModEngineTrigger(0U, MOD_ACTION_TAP);
+        for (t = 0; t < 40; t++) {
+            for (i = 0; i < MOD_BLOCK_COUNT; i++)
+                for (j = 0; j < MOD_PARAMS_PER_BLOCK; j++) params[i][j] = 0U;
+            fill_tone(audio, 64, t, 0.0f);
+            ModEngineRun(audio, 128U, 500U, params);
+            if (params[3][0] > 100U) seen = 1;
+        }
+        assert(seen == 1);
+    }
+
+    printf("MOD_ENGINE_OK\n");
+    return 0;
+}
+'''
+
+
+class TestWaveodPorts(unittest.TestCase):
+    def _compile_and_run(self, name, harness_text, extra_sources):
+        cc = shutil.which("cc") or shutil.which("gcc")
+        if not cc:
+            self.skipTest("No host C compiler available")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            src = Path(tmpdir) / f"{name}.c"
+            exe = Path(tmpdir) / name
+            src.write_text(harness_text, encoding="utf-8")
+            cmd = [cc, "-O2", "-std=c99", "-Wall", "-Wextra", "-Werror",
+                   f"-I{EFFECTS_DIR}", str(src)] + [str(s) for s in extra_sources] + ["-lm", "-o", str(exe)]
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, f"Compile failed:\n{res.stderr}")
+            run = subprocess.run([str(exe)], capture_output=True, text=True, check=False)
+            self.assertEqual(run.returncode, 0, f"Run failed:\n{run.stderr}\n{run.stdout}")
+            return run.stdout
+
+    def test_waveod_circuit_drives(self):
+        srcs = [WAVEOD_DIR / n for n in (
+            "green_drive.c", "dark_muff_lite.c", "treble_boost.c", "rodent_dist.c", "round_fuzz.c")]
+        out = self._compile_and_run("waveod_drives_test", DRIVE_HARNESS, srcs)
+        self.assertIn("WAVEOD_DRIVES_OK", out)
+
+    def test_modulators_engine(self):
+        out = self._compile_and_run("modulators_engine_test", MOD_ENGINE_HARNESS,
+                                    [EFFECTS_DIR / "modulators_engine.c"])
+        self.assertIn("MOD_ENGINE_OK", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

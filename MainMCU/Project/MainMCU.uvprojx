@@ -780,6 +780,16 @@
               <FilePath>..\GUI\Screens\preset_home_screen.c</FilePath>
             </File>
             <File>
+              <FileName>snapshot_menu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\GUI\Screens\snapshot_menu.c</FilePath>
+            </File>
+            <File>
+              <FileName>modulator_screen.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\GUI\Screens\modulator_screen.c</FilePath>
+            </File>
+            <File>
               <FileName>power_on_screen.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\GUI\Screens\power_on_screen.c</FilePath>
@@ -2391,6 +2401,11 @@
               <FileName>dsp_realtime_control.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Audio\dsp_realtime_control.c</FilePath>
+            </File>
+            <File>
+              <FileName>modulators_ctrl.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Audio\modulators_ctrl.c</FilePath>
             </File>
             <File>
               <FileName>fx1_parameters.c</FileName>

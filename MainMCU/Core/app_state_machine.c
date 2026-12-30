@@ -23,6 +23,7 @@
 #include "factory_reset_screen.h"
 #include "exp_calibration.h"
 #include "lock_screen.h"
+#include "modulator_screen.h"
 
 const Task1ms_t Task1ms[MAX_STATE_NUM] = {
 	PowerOn1ms,
@@ -39,9 +40,11 @@ const Task1ms_t Task1ms[MAX_STATE_NUM] = {
 	MP100Test1ms,
 	NULL,
 	Locked1ms,
+	ModulatorWork1ms,
 };
 const uint8_t TIMEBASE_SELECT[MAX_STATE_NUM] = 
 {
+	TIMEBASE_1MS,
 	TIMEBASE_1MS,
 	TIMEBASE_1MS,
 	TIMEBASE_1MS,
@@ -73,6 +76,7 @@ const TaskInit_t TaskInit[MAX_STATE_NUM] = {
 	MP100TestInit,
 	NULL,
 	LockedInit,
+	ModulatorWorkInit,
 };
 
 const TaskDeInit_t TaskDeInit[MAX_STATE_NUM] = {
@@ -90,6 +94,7 @@ const TaskDeInit_t TaskDeInit[MAX_STATE_NUM] = {
 	MP100TestDeInit,
 	NULL,
 	LockedDeInit,
+	ModulatorWorkDeInit,
 };
 
 const TaskProcess_t TaskProcess[MAX_STATE_NUM] = {
@@ -107,6 +112,7 @@ const TaskProcess_t TaskProcess[MAX_STATE_NUM] = {
 	MP100TestProcess,
 	NULL,
 	LockedProcess,
+	ModulatorWorkProcess,
 };
 
 static void SetState(uint32_t State);

@@ -79,6 +79,12 @@ const uint16_t FX1_Z_Pitch_SHFT_ParaDefaultValue[] = {19, 7, 40, 25, 100};
 const uint16_t FX1_Z_Vibrato_ParaDefaultValue[] = {40, 30, 72, 7, 120, 0};
 const uint16_t FX1_Z_RackComp_ParaDefaultValue[] = {40, 5, 100, 6};
 
+
+const uint16_t FX1_Waveod_TS808_ParaDefaultValue[] = {50,50,50};
+const uint16_t FX1_Waveod_Muff_ParaDefaultValue[] = {70,40,50};
+const uint16_t FX1_Waveod_Treble_ParaDefaultValue[] = {70};
+const uint16_t FX1_Waveod_Rat_ParaDefaultValue[] = {50,30,50,0};
+const uint16_t FX1_Waveod_Fuzz_ParaDefaultValue[] = {100,50,0};
 const uint16_t * const FX1_ParaDefaultValue[]={
 	FX1_Comprosso_ParaDefaultValue,
 	FX1_Squeezer_ParaDefaultValue,
@@ -152,8 +158,13 @@ const uint16_t * const FX1_ParaDefaultValue[]={
 	FX1_Barber_Pha_ParaDefaultValue,
 	FX1_Z_Pitch_SHFT_ParaDefaultValue,
 	FX1_Z_Vibrato_ParaDefaultValue,
-	FX1_Z_RackComp_ParaDefaultValue,
+	FX1_Waveod_TS808_ParaDefaultValue,
+	FX1_Waveod_Muff_ParaDefaultValue,
+	FX1_Waveod_Treble_ParaDefaultValue,
+	FX1_Waveod_Rat_ParaDefaultValue,
+	FX1_Waveod_Fuzz_ParaDefaultValue,
 };
+
 
 const uint16_t FX2_Green_Drive_ParaDefaultValue[] = {50, 80, 50};
 const uint16_t FX2_Super_Drive_ParaDefaultValue[] = {50, 70, 50};
@@ -229,6 +240,12 @@ const uint16_t FX2_Z_Pitch_SHFT_ParaDefaultValue[] = {19, 7, 40, 25, 100};
 const uint16_t FX2_Z_Vibrato_ParaDefaultValue[] = {40, 30, 72, 7, 120, 0};
 const uint16_t FX2_Z_RackComp_ParaDefaultValue[] = {40, 5, 100, 6};
 
+
+const uint16_t FX2_Waveod_TS808_ParaDefaultValue[] = {50,50,50};
+const uint16_t FX2_Waveod_Muff_ParaDefaultValue[] = {70,40,50};
+const uint16_t FX2_Waveod_Treble_ParaDefaultValue[] = {70};
+const uint16_t FX2_Waveod_Rat_ParaDefaultValue[] = {50,30,50,0};
+const uint16_t FX2_Waveod_Fuzz_ParaDefaultValue[] = {100,50,0};
 const uint16_t *const FX2_ParaDefaultValue[] = {
 	FX2_Green_Drive_ParaDefaultValue,
 	FX2_Super_Drive_ParaDefaultValue,
@@ -301,8 +318,13 @@ const uint16_t *const FX2_ParaDefaultValue[] = {
 	FX2_Barber_Pha_ParaDefaultValue,
 	FX2_Z_Pitch_SHFT_ParaDefaultValue,
 	FX2_Z_Vibrato_ParaDefaultValue,
-	FX2_Z_RackComp_ParaDefaultValue,
+	FX2_Waveod_TS808_ParaDefaultValue,
+	FX2_Waveod_Muff_ParaDefaultValue,
+	FX2_Waveod_Treble_ParaDefaultValue,
+	FX2_Waveod_Rat_ParaDefaultValue,
+	FX2_Waveod_Fuzz_ParaDefaultValue,
 };
+
 
 const uint16_t AMP_Tweed_Lux_ParaDefaultValue[] = {33, 60, 50};
 const uint16_t AMP_Baseman_Norm_ParaDefaultValue[] = {28, 50, 50, 35, 50, 60};
@@ -661,6 +683,12 @@ const uint16_t FX3_Barber_Pha_ParaDefaultValue[] = {25, 55, 0, 100, 0};
 const uint16_t FX3_Z_Pitch_SHFT_ParaDefaultValue[] = {19, 7, 40, 25, 100};
 const uint16_t FX3_Z_Vibrato_ParaDefaultValue[] = {40, 30, 72, 7, 120, 0};
 
+
+const uint16_t FX3_Waveod_TS808_ParaDefaultValue[] = {50,50,50};
+const uint16_t FX3_Waveod_Muff_ParaDefaultValue[] = {70,40,50};
+const uint16_t FX3_Waveod_Treble_ParaDefaultValue[] = {70};
+const uint16_t FX3_Waveod_Rat_ParaDefaultValue[] = {50,30,50,0};
+const uint16_t FX3_Waveod_Fuzz_ParaDefaultValue[] = {100,50,0};
 const uint16_t *const FX3_ParaDefaultValue[] = {
 	FX3_Aozora_Chorus_ParaDefaultValue,
 	FX3_Grand_Choruium_ParaDefaultValue,
@@ -697,8 +725,13 @@ const uint16_t *const FX3_ParaDefaultValue[] = {
 	FX3_Poly_Whammy_ParaDefaultValue,
 	FX3_Barber_Pha_ParaDefaultValue,
 	FX3_Z_Pitch_SHFT_ParaDefaultValue,
-	FX3_Z_Vibrato_ParaDefaultValue,
+	FX3_Waveod_TS808_ParaDefaultValue,
+	FX3_Waveod_Muff_ParaDefaultValue,
+	FX3_Waveod_Treble_ParaDefaultValue,
+	FX3_Waveod_Rat_ParaDefaultValue,
+	FX3_Waveod_Fuzz_ParaDefaultValue,
 };
+
 
 const uint16_t DLY_Sweetie_ParaDefaultValue[] = {40, 50, 450-20, 0, 0};
 const uint16_t DLY_Recaller_ParaDefaultValue[] = {40, 50, 450-20, 0, 0};

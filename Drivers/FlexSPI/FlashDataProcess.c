@@ -445,6 +445,30 @@ uint8_t WriteFlashChampsSettings(ChampsSettings_t *Data)
 	return FlashAnyWrite((const uint8_t *)Data, FLASH_CHAMPS_SETTINGS_START_ADDER, sizeof(ChampsSettings_t));
 }
 
+uint8_t ReadFlashPresetModulators(uint32_t BankNum, PresetModulators_t *Data)
+{
+	uint32_t addr;
+	if (!Data || (BankNum > SYS_BANK_NUM_MAX))
+	{
+		return 1U;
+	}
+	addr = FLASH_USER_MODULATORS_START_ADDER + (BankNum * (uint32_t)sizeof(PresetModulators_t));
+	PageRead(addr, sizeof(PresetModulators_t), (uint8_t *)Data);
+	return ModulatorsIsValid(Data) ? 0U : 1U;
+}
+
+uint8_t WriteFlashPresetModulators(uint32_t BankNum, PresetModulators_t *Data)
+{
+	uint32_t addr;
+	if (!Data || (BankNum > SYS_BANK_NUM_MAX))
+	{
+		return 1U;
+	}
+	ModulatorsRefreshCrc(Data);
+	addr = FLASH_USER_MODULATORS_START_ADDER + (BankNum * (uint32_t)sizeof(PresetModulators_t));
+	return FlashAnyWrite((const uint8_t *)Data, addr, sizeof(PresetModulators_t));
+}
+
 static const unsigned int crc32tab[] = {
  0x00000000L, 0x77073096L, 0xee0e612cL, 0x990951baL,
  0x076dc419L, 0x706af48fL, 0xe963a535L, 0x9e6495a3L,

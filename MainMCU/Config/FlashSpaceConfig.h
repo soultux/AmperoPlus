@@ -76,6 +76,18 @@
 		#error "Champs settings sector must stay inside FLASH_RSER_BANK_DATA"
 	#endif
 
+/* Champs Lab Build 013: per-preset Modulators (198 presets * 312 B = 61,776 B) stored in
+ * a dedicated 64 KB region right after Champs settings (0x7C1000..0x7D0FFF). */
+#define FLASH_USER_MODULATORS_START_ADDER	(FLASH_CHAMPS_SETTINGS_START_ADDER+FLASH_CHAMPS_SETTINGS_SIZE)
+#define FLASH_USER_MODULATORS_SIZE			(64*1024)
+
+	#if (FLASH_USER_MODULATORS_START_ADDER&(4LU * 1024LU - 1LU))
+		#error "Modulators address must be 4K aligned"
+	#endif
+	#if ((FLASH_USER_MODULATORS_START_ADDER+FLASH_USER_MODULATORS_SIZE) > (FLASH_RSER_BANK_DATA_START_ADDER+FLASH_RSER_BANK_DATA_SIZE))
+		#error "Modulators region must stay inside FLASH_RSER_BANK_DATA"
+	#endif
+
 	#if (FLASH_RSER_BANK_DATA_START_ADDER&(4LU * 1024LU - 1LU))
 		#error "用户Bank预设数据保存地址没有4K对齐"
 	#endif

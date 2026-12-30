@@ -60,7 +60,9 @@ static uint32_t check_sum2 = 0;
 /* Dynamic per-patch DTCM & SDRAM arenas for multi-instance native C effects */
 static NativeArena_t s_native_dtcm_arena;
 static NativeArena_t s_native_sdram_arena;
-static uint8_t s_native_dtcm_pool[12U * 1024U] __attribute__((aligned(8)));
+/* Build 013: 16 KB base pool so the largest waveod circuit drive (Dark Muff Lite,
+ * ~16.3 KB of DTCM state) fits even when only a small legacy region is reclaimable. */
+static uint8_t s_native_dtcm_pool[16U * 1024U] __attribute__((aligned(8)));
 MP1000_SECTION_INIT(static uint8_t s_native_sdram_pool[512U * 1024U], "NATIVE_FX_SDRAM");
 
 static void dsp_rebuild_native_arenas(uint16_t legacy_cat_mask, uint8_t nam_a2_active)
@@ -306,6 +308,28 @@ void algorithmProcess(double *data, uint16_t frameSize, uint16_t *knob, uchar *b
       data[i] = data[i];
       data[i + 1] = data[i + 1];
   }
+}
+
+/* Per-block housekeeping for native FX that need to rebuild coefficients when knobs
+ * move (waveod circuit-model drives). Runs in msg_process_task after SPI messages are
+ * applied and before the audio block is processed. */
+void native_fx_poll_all(void)
+{
+    int i;
+    for (i = 0; i < ALGOR_MODULE_NUM; i++)
+    {
+        const EffectVTable_t *vt;
+        if (!algorithm_list[i].is_native || !algorithm_list[i].native_vtable || !algorithm_list[i].dtcm_state)
+        {
+            continue;
+        }
+        vt = (const EffectVTable_t *)algorithm_list[i].native_vtable;
+        if (vt->poll)
+        {
+            vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].tmp_param_val,
+                     (uint16_t *)&_param.tap_tempo);
+        }
+    }
 }
 
 void algorithm_list_load(void)
@@ -633,6 +657,7 @@ void init_algorithm(void)
     }
 
     algorithm_list_load();
+    app_modulators_init();
     global_eq_init();
     preProcessInit();
     postProcessInit();
@@ -882,6 +907,7 @@ void algorithm_process(int32_t *data)
         }
         if(_param.audio_process_time != 1500 )
         {
+            app_modulators_process(float_audio_buff, AUDIO_FRAME_LEN);
             algorithm_list_process(float_audio_buff, AUDIO_FRAME_LEN);
         }
 

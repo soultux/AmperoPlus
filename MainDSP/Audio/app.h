@@ -164,6 +164,9 @@ typedef enum _SPI_CMD_ADDR
     ADDR_SNAPSHOT_DELTA   = 0x30010052,
     ADDR_SNAPSHOT_COMMIT  = 0x30010053,
     ADDR_SET_SLOT_CONFIG  = 0x30010060,
+    ADDR_MOD_CONFIG_CHUNK = 0x30010061,
+    ADDR_MOD_CONFIG_COMMIT = 0x30010062,
+    ADDR_MOD_TRIGGER      = 0x30010063,
 
     ADDR_GET_LOOP_PLAY_VOL = 0x30020001,
     ADDR_SET_LOOP_PLAY_VOL,
@@ -353,6 +356,9 @@ void MIDI_enable(void);
 void MIDI_rec_timeout(void);
 void MIDI_send_timeout(void);
 void msg_process_task(void);
+void native_fx_poll_all(void);
+void app_modulators_init(void);
+void app_modulators_process(const float *audio, uint16_t total_floats);
 void init_msg(void);
 void WriteMsg(uint32_t addr, __IO uint8_t *data, uint16_t size);
 msg_struct* ReadMsg(void);

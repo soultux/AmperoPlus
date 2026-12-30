@@ -11,6 +11,7 @@
 #include "looper_screen.h"
 #include "FlashDataProcess.h"
 #include "champs_settings.h"
+#include "modulators_ctrl.h"
 
 StructAudio_t StructAudio;
 
@@ -1389,7 +1390,13 @@ __attribute__((section("LOOP_MEMORY_SDRAM"), aligned(4)))
 static PresetExtSlots_t s_cur_ext_slots;
 static uint8_t s_ext_slots_initialized = 0U;
 
+static PresetSnapshots_t s_cur_snapshots;
+static uint8_t s_active_snap = 0U;
+static uint8_t s_snapshots_initialized = 0U;
+
 static void snapshot_resync_slot_params(uint8_t slot_idx);
+static void snapshot_capture_live(SnapshotSlot_t *dst, uint8_t idx);
+static void snapshot_broadcast_bypass(uint8_t slot_idx, uint8_t off_on);
 
 void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 {
@@ -1427,6 +1434,13 @@ void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 
 	if(OldLoadAlgor != Algor)
 	{
+		/* Snapshots 2.0: keep the live tweaks of the active snapshot before the model
+		 * change resets the live parameter values. The model change itself is preset-wide;
+		 * each snapshot keeps its own (clamped) values for the new model below. */
+		if (s_snapshots_initialized)
+		{
+			snapshot_capture_live(&s_cur_snapshots.snap[s_active_snap], s_active_snap);
+		}
 		for(int j=0;j<GetPareNum(cat, Algor);j++)
 		{
 			HardwareParamter.PresetPara.AlgorPresetPara[AlgorType][j] = \
@@ -1448,10 +1462,13 @@ void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 	HardwareParamter.PresetPara.AlgorOFFON[AlgorType] = OFFON;
 	if (OldLoadAlgor != Algor)
 	{
-		/* Model changed on this slot: stale snapshot params from the old model must not
-		 * be recalled later against the new model (clamp/resync all 4 snapshot slots). */
+		/* Model changed on this slot: preserve each snapshot's own values for the
+		 * new model by clamping them to its parameter count/range (Snapshots 2.0),
+		 * and copy the active snapshot's preserved values back to the live preset
+		 * so the DSP receives them instead of the bare defaults. */
 		snapshot_resync_slot_params((uint8_t)AlgorType);
 	}
+	snapshot_broadcast_bypass((uint8_t)AlgorType, (uint8_t)OFFON);
 	if (AlgorType < EXT_SLOTS_COUNT)
 	{
 		s_cur_ext_slots.slot[AlgorType].effect_id = Algor;
@@ -1500,6 +1517,10 @@ void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 			Reset_ADSP((HardwareParamter_t *)&HardwareParamter, NOP);
 	}
 	SetWarningFlag();
+	if (OldLoadAlgor != Algor)
+	{
+		ModulatorsSyncToDsp(0U);
+	}
 
 	if(!GetSendToPC() && (cat == AlgorType))
 	{
@@ -1668,11 +1689,6 @@ __attribute__((section("LOOP_MEMORY_SDRAM"), aligned(4)))
 static uint8_t s_nam_a2_scratch[NAM_A2_SLOT_BYTES];
 static uint8_t s_nam_a2_loaded_slot = 0xFFU;
 
-__attribute__((section("LOOP_MEMORY_SDRAM"), aligned(4)))
-static PresetSnapshots_t s_cur_snapshots;
-static uint8_t s_active_snap = 0U;
-static uint8_t s_snapshots_initialized = 0U;
-
 uint8_t GetSlotCategory(uint8_t slot_idx)
 {
 	if (slot_idx >= EXT_SLOTS_COUNT)
@@ -1808,20 +1824,108 @@ uint8_t SetSlotCategory(uint8_t slot_idx, uint8_t new_category, uint16_t preferr
 	return 1U;
 }
 
-/* Champs Lab 007: after a model/category change on `slot_idx`, copy the new model's
- * live parameter values into that slot of all 4 snapshots so a later recall can never
- * send the previous model's raw parameter values to the new model. */
+/* Snapshots 2.0 (Build 013): shared helpers for snapshot editing, copy/revert and
+ * "edit affects all snapshots". */
+static uint8_t s_edit_all_snaps = 0U;
+
+static void snapshot_broadcast_param(uint8_t slot_idx, uint8_t param_idx, uint16_t value)
+{
+	uint8_t i;
+	if (!s_edit_all_snaps || !s_snapshots_initialized ||
+	    (slot_idx >= SNAPSHOT_BLOCKS) || (param_idx >= SNAPSHOT_PARAMS_PER_BLOCK))
+	{
+		return;
+	}
+	for (i = 0U; i < SNAPSHOT_COUNT; i++)
+	{
+		SnapshotSlot_t *sl = &s_cur_snapshots.snap[i];
+		if (sl->param_val[slot_idx][param_idx] != value)
+		{
+			sl->param_val[slot_idx][param_idx] = value;
+			sl->crc16 = SnapshotComputeCrc16(sl);
+		}
+	}
+}
+
+static void snapshot_broadcast_bypass(uint8_t slot_idx, uint8_t off_on)
+{
+	uint8_t i;
+	if (!s_edit_all_snaps || !s_snapshots_initialized || (slot_idx >= SNAPSHOT_BLOCKS))
+	{
+		return;
+	}
+	for (i = 0U; i < SNAPSHOT_COUNT; i++)
+	{
+		SnapshotSlot_t *sl = &s_cur_snapshots.snap[i];
+		uint16_t mask = sl->bypass_mask;
+		if (off_on != 0U)
+		{
+			mask |= (uint16_t)(1U << slot_idx);
+		}
+		else
+		{
+			mask &= (uint16_t)~(1U << slot_idx);
+		}
+		if (mask != sl->bypass_mask)
+		{
+			sl->bypass_mask = mask;
+			sl->crc16 = SnapshotComputeCrc16(sl);
+		}
+	}
+}
+
+static void snapshot_broadcast_patch_vol(uint16_t vol)
+{
+	uint8_t i;
+	if (!s_edit_all_snaps || !s_snapshots_initialized)
+	{
+		return;
+	}
+	for (i = 0U; i < SNAPSHOT_COUNT; i++)
+	{
+		SnapshotSlot_t *sl = &s_cur_snapshots.snap[i];
+		if (sl->patch_vol != vol)
+		{
+			sl->patch_vol = vol;
+			sl->crc16 = SnapshotComputeCrc16(sl);
+		}
+	}
+}
+
+static void snapshot_broadcast_tempo(uint16_t ms)
+{
+	uint8_t i;
+	if (!s_edit_all_snaps || !s_snapshots_initialized || (ms < 240U) || (ms > 1500U))
+	{
+		return;
+	}
+	for (i = 0U; i < SNAPSHOT_COUNT; i++)
+	{
+		SnapshotSlot_t *sl = &s_cur_snapshots.snap[i];
+		if (sl->tap_tempo_ms != ms)
+		{
+			sl->tap_tempo_ms = ms;
+			sl->crc16 = SnapshotComputeCrc16(sl);
+		}
+	}
+}
+
+/* Model changed on this slot: each snapshot keeps its own values for the new model,
+ * clamped to the new model's parameter count and maximum values (Snapshots 2.0). The
+ * active snapshot's preserved values are copied into the live preset so the DSP gets
+ * them instead of the bare model defaults. */
 static void snapshot_resync_slot_params(uint8_t slot_idx)
 {
 	uint8_t i, p;
 	uint8_t cat;
-	uint16_t count;
+	uint16_t model, count;
 	if (!s_snapshots_initialized || (slot_idx >= SNAPSHOT_BLOCKS))
 	{
 		return;
 	}
 	cat = GetSlotCategory(slot_idx);
-	count = GetPareNum(cat, HardwareParamter.PresetPara.LoadAlgorNum[slot_idx]);
+	model = HardwareParamter.PresetPara.LoadAlgorNum[slot_idx];
+	count = GetPareNum(cat, model);
 	if (count > SNAPSHOT_PARAMS_PER_BLOCK)
 	{
 		count = SNAPSHOT_PARAMS_PER_BLOCK;
@@ -1829,12 +1933,34 @@ static void snapshot_resync_slot_params(uint8_t slot_idx)
 	for (i = 0U; i < SNAPSHOT_COUNT; i++)
 	{
 		SnapshotSlot_t *sl = &s_cur_snapshots.snap[i];
+		/* Evaluate sync-dependent maxima in this snapshot's own context. */
 		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
 		{
-			sl->param_val[slot_idx][p] = (p < count)
-				? HardwareParamter.PresetPara.AlgorPresetPara[slot_idx][p] : 0U;
+			HardwareParamter.PresetPara.AlgorPresetPara[slot_idx][p] = sl->param_val[slot_idx][p];
+		}
+		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
+		{
+			uint16_t v = sl->param_val[slot_idx][p];
+			if (p < count)
+			{
+				uint16_t mx = (uint16_t)GetParaMaxVal(cat, model, p);
+				if (v > mx)
+				{
+					v = mx;
+				}
+			}
+			else
+			{
+				v = 0U;
+			}
+			sl->param_val[slot_idx][p] = v;
 		}
 		sl->crc16 = SnapshotComputeCrc16(sl);
+	}
+	for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
+	{
+		HardwareParamter.PresetPara.AlgorPresetPara[slot_idx][p] =
+			s_cur_snapshots.snap[s_active_snap].param_val[slot_idx][p];
 	}
 }
 
@@ -1843,7 +1969,16 @@ static void snapshot_capture_live(SnapshotSlot_t *dst, uint8_t idx)
 	uint8_t off_on[SNAPSHOT_BLOCKS];
 	uint16_t params[SNAPSHOT_BLOCKS][SNAPSHOT_PARAMS_PER_BLOCK];
 	uint8_t b, p;
+	char saved_name[SNAPSHOT_NAME_LEN];
+	uint8_t keep_name = 0U;
+	uint8_t saved_color = (uint8_t)(idx & 3U);
 
+	if ((dst->magic == SNAPSHOT_MAGIC) && (dst->version == SNAPSHOT_VERSION))
+	{
+		memcpy(saved_name, dst->name, SNAPSHOT_NAME_LEN);
+		saved_color = dst->color_id;
+		keep_name = 1U;
+	}
 	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
 	{
 		off_on[b] = (HardwareParamter.PresetPara.AlgorOFFON[b] != 0U) ? 1U : 0U;
@@ -1855,6 +1990,12 @@ static void snapshot_capture_live(SnapshotSlot_t *dst, uint8_t idx)
 	SnapshotInitSlot(dst, idx, off_on, params,
 	                 HardwareParamter.PresetPara.PatchVol,
 	                 HardwareParamter.PresetPara.TepTempoTime);
+	if (keep_name != 0U)
+	{
+		memcpy(dst->name, saved_name, SNAPSHOT_NAME_LEN);
+		dst->color_id = saved_color;
+		dst->crc16 = SnapshotComputeCrc16(dst);
+	}
 }
 
 static void snapshot_apply_to_live_preset(const SnapshotSlot_t *src)
@@ -1883,6 +2024,7 @@ static void snapshot_apply_to_live_preset(const SnapshotSlot_t *src)
 
 static void snapshot_load_for_preset(uint8_t PresetNum)
 {
+	s_edit_all_snaps = 0U;
 	if ((PresetNum <= USER_BANK_NUM_MAX) &&
 	    (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U))
 	{
@@ -1923,7 +2065,21 @@ void SnapshotSyncLiveToActive(void)
 	}
 }
 
-void RecallSnapshot(uint8_t snap_idx)
+void SnapshotSetEditAll(uint8_t on)
+{
+	s_edit_all_snaps = (on != 0U) ? 1U : 0U;
+}
+
+uint8_t SnapshotGetEditAll(void)
+{
+	return s_edit_all_snaps;
+}
+
+/* Core of snapshot recall / copy-to-active / revert: convert the given slot into
+ * minimal DSP deltas evaluated with the TARGET slot's context, commit atomically on
+ * the DSP, then apply the sanitized slot to the live MCU preset. */
+static uint8_t snapshot_apply_slot_to_live(uint8_t snap_idx, const SnapshotSlot_t *tgt_slot_in,
+                                           uint8_t capture_outgoing)
 {
 	SnapshotDelta_t dsp_deltas[SNAPSHOT_MAX_DELTAS];
 	uint16_t tgt_dsp[SNAPSHOT_BLOCKS][SNAPSHOT_PARAMS_PER_BLOCK];
@@ -1932,22 +2088,22 @@ void RecallSnapshot(uint8_t snap_idx)
 	uint8_t b;
 	uint8_t p;
 	SnapshotSlot_t tgt_safe;
+	SnapshotSlot_t cur_local;
 	const SnapshotSlot_t *cur_slot;
-	const SnapshotSlot_t *tgt_slot;
 
-	if (!s_snapshots_initialized || (snap_idx >= SNAPSHOT_COUNT))
+	if (!s_snapshots_initialized || (snap_idx >= SNAPSHOT_COUNT) || (tgt_slot_in == NULL))
 	{
-		return;
-	}
-	if (snap_idx == s_active_snap)
-	{
-		return;
+		return 0U;
 	}
 
-	/* 1. Capture any unsaved live tweaks into the outgoing snapshot slot */
-	snapshot_capture_live(&s_cur_snapshots.snap[s_active_snap], s_active_snap);
-	cur_slot = &s_cur_snapshots.snap[s_active_snap];
-	tgt_slot = &s_cur_snapshots.snap[snap_idx];
+	/* 1. Capture any unsaved live tweaks into a working copy of the outgoing slot */
+	cur_local = s_cur_snapshots.snap[s_active_snap];
+	snapshot_capture_live(&cur_local, s_active_snap);
+	if (capture_outgoing != 0U)
+	{
+		s_cur_snapshots.snap[s_active_snap] = cur_local;
+	}
+	cur_slot = &cur_local;
 
 	/* 2. Build minimal parameter delta list (skipping CAB param 0) and convert to DSP units.
 	 * Defensive sanitize: clamp target values to the current model's valid range/count
@@ -1959,7 +2115,7 @@ void RecallSnapshot(uint8_t snap_idx)
 	 * the live preset. Evaluate everything with the TARGET snapshot's parameters loaded
 	 * into the live working copy; otherwise switching between snapshots with different
 	 * Sync states mis-converted / mis-clamped Rate (the effect "misconfigured"). */
-	tgt_safe = *tgt_slot;
+	tgt_safe = *tgt_slot_in;
 	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
 	{
 		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
@@ -2045,9 +2201,93 @@ void RecallSnapshot(uint8_t snap_idx)
 		snapshot_apply_to_live_preset(&tgt_safe);
 		s_active_snap = snap_idx;
 		SetWarningFlag();
+		return 1U;
 	}
 	/* On failure the live working params already hold cur_slot values again
 	 * (restored in step 2b) and OFFON/volume/tempo were never touched. */
+	return 0U;
+}
+
+void RecallSnapshot(uint8_t snap_idx)
+{
+	if (!s_snapshots_initialized || (snap_idx >= SNAPSHOT_COUNT))
+	{
+		return;
+	}
+	if (snap_idx == s_active_snap)
+	{
+		return;
+	}
+	(void)snapshot_apply_slot_to_live(snap_idx, &s_cur_snapshots.snap[snap_idx], 1U);
+}
+
+/* Snapshots 2.0: copy the full state (bypass, volume, tempo, parameters) of snapshot
+ * `src` into snapshot `dst`, keeping `dst`'s identity/name. If `dst` is the active
+ * snapshot, apply it to the live preset and DSP immediately. */
+uint8_t SnapshotCopy(uint8_t src, uint8_t dst)
+{
+	SnapshotSlot_t tmp;
+	if (!s_snapshots_initialized || (src >= SNAPSHOT_COUNT) || (dst >= SNAPSHOT_COUNT) || (src == dst))
+	{
+		return 0U;
+	}
+	if (src == s_active_snap)
+	{
+		snapshot_capture_live(&s_cur_snapshots.snap[src], src);
+	}
+	tmp = s_cur_snapshots.snap[src];
+	tmp.magic = SNAPSHOT_MAGIC;
+	tmp.version = SNAPSHOT_VERSION;
+	tmp.color_id = (uint8_t)(dst & 3U);
+	tmp.name[0] = 'S';
+	tmp.name[1] = 'N';
+	tmp.name[2] = 'A';
+	tmp.name[3] = 'P';
+	tmp.name[4] = ' ';
+	tmp.name[5] = (char)('1' + dst);
+	tmp.name[6] = '\0';
+	tmp.name[7] = '\0';
+	tmp.crc16 = SnapshotComputeCrc16(&tmp);
+	if (dst == s_active_snap)
+	{
+		if (snapshot_apply_slot_to_live(dst, &tmp, 0U))
+		{
+			s_cur_snapshots.snap[dst] = tmp;
+			return 1U;
+		}
+		return 0U;
+	}
+	s_cur_snapshots.snap[dst] = tmp;
+	return 1U;
+}
+
+/* Snapshots 2.0: discard unsaved edits on the ACTIVE snapshot, restoring it from the
+ * last saved preset snapshots in flash (and re-sending the differences to the DSP). */
+uint8_t SnapshotRevertActiveToSaved(void)
+{
+	PresetSnapshots_t stored;
+	SnapshotSlot_t tgt;
+	uint8_t active;
+	if (!s_snapshots_initialized)
+	{
+		return 0U;
+	}
+	active = s_active_snap;
+	if (ReadFlashPresetSnapshots(GetBankNum(), &stored) != 0U)
+	{
+		return 0U;
+	}
+	tgt = stored.snap[active];
+	if (!SnapshotSlotIsValid(&tgt))
+	{
+		return 0U;
+	}
+	if (snapshot_apply_slot_to_live(active, &tgt, 0U))
+	{
+		s_cur_snapshots.snap[active] = tgt;
+		return 1U;
+	}
+	return 0U;
 }
 
 void RecallSnapshotNext(void)
@@ -2127,6 +2367,10 @@ void AlgorOFFON(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 
 	if(OldLoadAlgor != Algor)
 	{
+		if (s_snapshots_initialized)
+		{
+			snapshot_capture_live(&s_cur_snapshots.snap[s_active_snap], s_active_snap);
+		}
 		for(int j=0;j<GetPareNum(cat, Algor);j++)
 		{
 			HardwareParamter.PresetPara.AlgorPresetPara[AlgorType][j] = \
@@ -2138,10 +2382,10 @@ void AlgorOFFON(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 	HardwareParamter.PresetPara.AlgorOFFON[AlgorType] = OFFON;
 	if (OldLoadAlgor != Algor)
 	{
-		/* Model changed on this slot: stale snapshot params from the old model must not
-		 * be recalled later against the new model (clamp/resync all 4 snapshot slots). */
+		/* Snapshots 2.0: preserve per-snapshot values clamped to the new model. */
 		snapshot_resync_slot_params((uint8_t)AlgorType);
 	}
+	snapshot_broadcast_bypass((uint8_t)AlgorType, (uint8_t)OFFON);
 	if (AlgorType < EXT_SLOTS_COUNT)
 	{
 		s_cur_ext_slots.slot[AlgorType].effect_id = Algor;
@@ -2191,6 +2435,10 @@ void AlgorOFFON(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 			Reset_ADSP((HardwareParamter_t *)&HardwareParamter, NOP);
 	}
 	SetWarningFlag();
+	if (OldLoadAlgor != Algor)
+	{
+		ModulatorsSyncToDsp(0U);
+	}
 
 	if(!GetSendToPC() && (cat == AlgorType))
 	{
@@ -2236,6 +2484,7 @@ void SetPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t para
 			}
 
 			HardwareParamter.PresetPara.AlgorPresetPara[Paratype][ParaNum] = para;
+			snapshot_broadcast_param((uint8_t)Paratype, (uint8_t)ParaNum, para);
 
 			para = MCUParaValToADSPParaVal(cat, Effect, ParaNum, para);
 
@@ -2272,6 +2521,7 @@ void SetPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t para
 						continue;
 					}
 					HardwareParamter.PresetPara.AlgorPresetPara[Paratype][linkedPara] = linkedVal;
+					snapshot_broadcast_param((uint8_t)Paratype, (uint8_t)linkedPara, linkedVal);
 
 					if (!GetSendToPC() && (cat == Paratype))
 					{
@@ -2433,6 +2683,7 @@ void SetPatchVol(uint16_t Vol)
 #line 1736
 
 	HardwareParamter.PresetPara.PatchVol = Vol;
+	snapshot_broadcast_patch_vol(Vol);
 
 	GlobalSave();
 
@@ -2874,6 +3125,8 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 
 			PresetParaChange(PresetPara);
 
+			ModulatorsLoadForPreset(PresetNum);
+
 			pedal_volume_init();
 
 			SetWarningFlag();
@@ -2955,6 +3208,7 @@ uint8_t SavePara(uint8_t PresetNum)
 		s_cur_snapshots.default_snap = s_active_snap;
 		WriteFlashPresetSnapshots(PresetNum, &s_cur_snapshots);
 	}
+	ModulatorsStoreForPreset(PresetNum);
 
 	ReadParaSet(PresetNum, 1, (PresetPara_t *)(&HardwareParamter.PresetPara));
 
@@ -3581,6 +3835,7 @@ void SetTapTemmpoVal(uint16_t TepTempoTime)
 #line 2744
 
 	HardwareParamter.PresetPara.TepTempoTime = TepTempoTime;
+	snapshot_broadcast_tempo(TepTempoTime);
 
 	if(ADSP_SetTapTempo(HardwareParamter.PresetPara.TepTempoTime)==0)
 	{

@@ -18,6 +18,7 @@
 #include "screen_touch_input.h"
 #include "ui_text_and_theme.h"
 #include "dsp_overload_warning.h"
+#include "snapshot_menu.h"
 #include "DIALOG.h"
 
 WM_HWIN hWinNormalWorking;
@@ -229,6 +230,18 @@ static uint8_t  s_bpm_prev_down     = 0U;
 static uint8_t  s_bpm_pressing      = 0U;
 static uint32_t s_bpm_press_time    = 0U;
 static uint32_t s_bpm_flash_until   = 0U;
+/* Snapshots 2.0: long-press on a snapshot pill opens the snapshot menu. */
+#define SNAP_LONGPRESS_MS 650U
+static uint8_t  s_snap_prev_down    = 0U;
+static uint8_t  s_snap_pressing     = 0U;
+static uint8_t  s_snap_press_slot   = 0xFFU;
+static uint8_t  s_snap_long_fired   = 0U;
+static uint32_t s_snap_press_time   = 0U;
+/* Build 013: long-press on the top-left CTRL/EXP button opens MODULATORS. */
+static uint8_t  s_ctrl_prev_down    = 0U;
+static uint8_t  s_ctrl_pressing     = 0U;
+static uint8_t  s_ctrl_long_fired   = 0U;
+static uint32_t s_ctrl_press_time   = 0U;
 
 uint8_t  TouchUserFunc(GUI_PID_STATE * pState)
 {
@@ -1283,6 +1296,11 @@ static void _cbDialog1(WM_MESSAGE * pMsg)
 				{
 					ListBox_index = 0;
 				}
+				else if (s_ctrl_long_fired)
+				{
+					s_ctrl_long_fired = 0U;
+					Normal_BackState = MODULATOR_WORK_STATE;
+				}
 				else
 				{
 					Normal_BackState = CTLR_EXP_SET_STATE;
@@ -1396,8 +1414,11 @@ static void _cbDialog1(WM_MESSAGE * pMsg)
 		case ID_BUTTON_SNAP4:
 			if (NCode == WM_NOTIFICATION_RELEASED)
 			{
-				RecallSnapshot((uint8_t)(Id - ID_BUTTON_SNAP1));
-				UpdateSnapshotPills(pMsg->hWin, 1U);
+				if ((!s_snap_long_fired) && (!SnapshotMenuIsOpen()))
+				{
+					RecallSnapshot((uint8_t)(Id - ID_BUTTON_SNAP1));
+					UpdateSnapshotPills(pMsg->hWin, 1U);
+				}
 			}
 			break;
 		case ID_SLIDER_PRSET:
@@ -1738,6 +1759,101 @@ void NormalWorking1ms(void)
 	GetNameNumSel(&NameNumSel);	
 	WM_SelectWindow(hWinNormalWorking);
 
+	uint8_t snap_menu_open = SnapshotMenuIsOpen();
+
+	/* Snapshots 2.0: long-press on a snapshot pill (bottom row, y=366..474) opens the
+	 * snapshot menu for that pill. Short taps keep their normal recall behaviour. */
+	{
+		uint8_t snap_down = (State.Pressed != 0) ? 1U : 0U;
+		if (!snap_menu_open)
+		{
+			if (snap_down)
+			{
+				if (!s_snap_prev_down)
+				{
+					s_snap_long_fired = 0U;
+					s_snap_pressing = 0U;
+					s_snap_press_slot = 0xFFU;
+					if ((!s_quick_peek_active) && (State.y >= 366) && (State.y <= 474))
+					{
+						if ((State.x >= 20) && (State.x <= 200))
+						{
+							s_snap_press_slot = 0U;
+						}
+						else if ((State.x >= 213) && (State.x <= 393))
+						{
+							s_snap_press_slot = 1U;
+						}
+						else if ((State.x >= 407) && (State.x <= 587))
+						{
+							s_snap_press_slot = 2U;
+						}
+						else if ((State.x >= 600) && (State.x <= 780))
+						{
+							s_snap_press_slot = 3U;
+						}
+						if (s_snap_press_slot != 0xFFU)
+						{
+							s_snap_pressing = 1U;
+							s_snap_press_time = GetSysTime();
+						}
+					}
+				}
+				else if (s_snap_pressing && ((GetSysTime() - s_snap_press_time) >= SNAP_LONGPRESS_MS))
+				{
+					s_snap_pressing = 0U;
+					s_snap_long_fired = 1U;
+					if (SnapshotMenuOpen(s_snap_press_slot))
+					{
+						snap_menu_open = 1U;
+					}
+				}
+			}
+			else
+			{
+				s_snap_pressing = 0U;
+			}
+		}
+		else
+		{
+			s_snap_pressing = 0U;
+		}
+		s_snap_prev_down = snap_down;
+	}
+
+	/* Build 013: long-press (>= 650 ms) on the CTRL/EXP top-left button (20..200, 0..80)
+	 * opens the per-preset Modulators screen. A short tap still opens CTRL/EXP settings. */
+	{
+		uint8_t ctrl_down = (State.Pressed != 0) ? 1U : 0U;
+		uint8_t in_ctrl_rect = ((State.x >= 20) && (State.x <= 200) &&
+		                        (State.y >= 0) && (State.y <= 80)) ? 1U : 0U;
+		if (ctrl_down)
+		{
+			if (!s_ctrl_prev_down)
+			{
+				s_ctrl_long_fired = 0U;
+				s_ctrl_pressing = 0U;
+				if ((!snap_menu_open) && in_ctrl_rect && (ListBox_index == 0) &&
+				    (!s_quick_peek_active) && (SliderClickFlag == 0) &&
+				    (NormalWorkDisplayCnt == 0) && (is_SWIPELIST_scrolling == 0))
+				{
+					s_ctrl_pressing = 1U;
+					s_ctrl_press_time = GetSysTime();
+				}
+			}
+			else if (s_ctrl_pressing && ((GetSysTime() - s_ctrl_press_time) >= SNAP_LONGPRESS_MS))
+			{
+				s_ctrl_pressing = 0U;
+				s_ctrl_long_fired = 1U;
+			}
+		}
+		else
+		{
+			s_ctrl_pressing = 0U;
+		}
+		s_ctrl_prev_down = ctrl_down;
+	}
+
 	/* Tapping the big patch-number widget (ID_TEXT_PRSET: 118..682, 158..308)
 	 * toggles the bottom bar between the 4 Scene buttons (S1..S4) and the 3 Quick Settings. */
 	{
@@ -1746,7 +1862,7 @@ void NormalWorking1ms(void)
 		                          (State.y >= 158) && (State.y <= 308)) ? 1U : 0U;
 		if (is_down)
 		{
-			if (!s_preset_prev_down && in_preset_rect &&
+			if (!snap_menu_open && !s_preset_prev_down && in_preset_rect &&
 			    (SliderClickFlag == 0) && (ListBox_index == 0) &&
 			    (NormalWorkDisplayCnt == 0) && (is_SWIPELIST_scrolling == 0) &&
 			    (TouchKnobFlag == 0))
@@ -1782,7 +1898,7 @@ void NormalWorking1ms(void)
 		                       (State.y >= 98) && (State.y <= 138)) ? 1U : 0U;
 		if (bpm_down)
 		{
-			if (!s_bpm_prev_down && in_bpm_rect &&
+			if (!snap_menu_open && !s_bpm_prev_down && in_bpm_rect &&
 			    (SliderClickFlag == 0) && (ListBox_index == 0) &&
 			    (NormalWorkDisplayCnt == 0) && (is_SWIPELIST_scrolling == 0) &&
 			    (TouchKnobFlag == 0))
@@ -1813,7 +1929,7 @@ void NormalWorking1ms(void)
 
     if(SliderClickFlag == 0)
     {
-		if (is_SWIPELIST_scrolling == 0)
+		if ((is_SWIPELIST_scrolling == 0) && (!snap_menu_open))
         	TouchUserFunc(&State);
 		display_cnt++;		
     }
@@ -2253,6 +2369,7 @@ void NormalWorking1ms(void)
 
 	if(Normal_BackState != NORMAL_WORKING_STATE)
 	{
+		SnapshotMenuClose();
 		StateSele(Normal_BackState);
 		Normal_BackState = NORMAL_WORKING_STATE;
 	}
@@ -2275,6 +2392,7 @@ void NormalWorkingInit(void)
 
 void NormalWorkingDeInit(void)
 {
+	SnapshotMenuClose();
 	GUI_EndDialog(hWinNormalWorking, 0);
 }
 

@@ -43,6 +43,11 @@
 #define FX1_NATIVE_Z_PITCH_ID    64U     /* Zoom MS-70CDR Pitch SHFT (multi-instance) */
 #define FX1_NATIVE_Z_VIBRATO_ID  65U     /* Zoom MS-70CDR Vibrato (multi-instance) */
 #define FX1_NATIVE_Z_RACKCOMP_ID 66U     /* Zoom MS-70CDR RackComp (multi-instance) */
+#define FX1_NATIVE_WAVEOD_TS808_ID  67U  /* waveod Green Drive (TS808 circuit) */
+#define FX1_NATIVE_WAVEOD_MUFF_ID   68U  /* waveod Dark Muff Lite */
+#define FX1_NATIVE_WAVEOD_TREBLE_ID 69U  /* waveod Treble Boost */
+#define FX1_NATIVE_WAVEOD_RAT_ID    70U  /* waveod Rodent Dist (RAT) */
+#define FX1_NATIVE_WAVEOD_FUZZ_ID   71U  /* waveod Round Fuzz (Fuzz Face) */
 #define FX2_NATIVE_POLY_WHAMMY_ID 60U    /* Poly Whammy (multi-instance polyphonic pitch) */
 #define FX2_NATIVE_OD_ID         61U     /* Native Overdrive (multi-instance) */
 #define FX2_NATIVE_STONE_PHA_ID  62U     /* Zoom MS-70CDR Stone Pha (multi-instance) */
@@ -50,6 +55,11 @@
 #define FX2_NATIVE_Z_PITCH_ID    64U     /* Zoom MS-70CDR Pitch SHFT (multi-instance) */
 #define FX2_NATIVE_Z_VIBRATO_ID  65U     /* Zoom MS-70CDR Vibrato (multi-instance) */
 #define FX2_NATIVE_Z_RACKCOMP_ID 66U     /* Zoom MS-70CDR RackComp (multi-instance) */
+#define FX2_NATIVE_WAVEOD_TS808_ID  67U  /* waveod Green Drive (TS808 circuit) */
+#define FX2_NATIVE_WAVEOD_MUFF_ID   68U  /* waveod Dark Muff Lite */
+#define FX2_NATIVE_WAVEOD_TREBLE_ID 69U  /* waveod Treble Boost */
+#define FX2_NATIVE_WAVEOD_RAT_ID    70U  /* waveod Rodent Dist (RAT) */
+#define FX2_NATIVE_WAVEOD_FUZZ_ID   71U  /* waveod Round Fuzz (Fuzz Face) */
 #define AMP_LEGACY_CLONE_BASE    55U     /* Stock Sound Clones 55..59 */
 #define AMP_NATIVE_NAM_A2_BASE   60U     /* NAM A2 Lite slots 60..67 */
 #define AMP_NATIVE_NAM_A2_END    68U     /* Exclusive upper bound */
@@ -60,6 +70,11 @@
 #define FX3_NATIVE_BARBER_PHA_ID 32U     /* Dual Barberpole Phaser (Meris Polymoon-inspired) */
 #define FX3_NATIVE_Z_PITCH_ID    33U     /* Zoom MS-70CDR Pitch SHFT (multi-instance) */
 #define FX3_NATIVE_Z_VIBRATO_ID  34U     /* Zoom MS-70CDR Vibrato (multi-instance) */
+#define FX3_NATIVE_WAVEOD_TS808_ID  35U  /* waveod Green Drive (TS808 circuit) */
+#define FX3_NATIVE_WAVEOD_MUFF_ID   36U  /* waveod Dark Muff Lite */
+#define FX3_NATIVE_WAVEOD_TREBLE_ID 37U  /* waveod Treble Boost */
+#define FX3_NATIVE_WAVEOD_RAT_ID    38U  /* waveod Rodent Dist (RAT) */
+#define FX3_NATIVE_WAVEOD_FUZZ_ID   39U  /* waveod Round Fuzz (Fuzz Face) */
 #define DLY_NATIVE_TAPE_ID       17U     /* Native Stereo Dual Tape Delay (multi-instance) */
 #define DLY_NATIVE_Z_LOFI_ID     18U     /* Zoom MS-70CDR Lo-Fi Delay (multi-instance) */
 #define REVB_NATIVE_PLATE_ID     11U     /* Native 8-ch FDN Plate Reverb (multi-instance) */
@@ -105,7 +120,12 @@ static inline uint8_t ExtEffectIsNative(uint8_t category, uint16_t effect_id)
 		        (effect_id == FX1_NATIVE_BARBER_PHA_ID) ||
 		        (effect_id == FX1_NATIVE_Z_PITCH_ID) ||
 		        (effect_id == FX1_NATIVE_Z_VIBRATO_ID) ||
-		        (effect_id == FX1_NATIVE_Z_RACKCOMP_ID)) ? 1U : 0U;
+		        (effect_id == FX1_NATIVE_Z_RACKCOMP_ID) ||
+		        (effect_id == FX1_NATIVE_WAVEOD_TS808_ID) ||
+		        (effect_id == FX1_NATIVE_WAVEOD_MUFF_ID) ||
+		        (effect_id == FX1_NATIVE_WAVEOD_TREBLE_ID) ||
+		        (effect_id == FX1_NATIVE_WAVEOD_RAT_ID) ||
+		        (effect_id == FX1_NATIVE_WAVEOD_FUZZ_ID)) ? 1U : 0U;
 	case EXT_CAT_FX2:
 		return ((effect_id == FX2_NATIVE_POLY_WHAMMY_ID) ||
 		        (effect_id == FX2_NATIVE_OD_ID) ||
@@ -113,7 +133,12 @@ static inline uint8_t ExtEffectIsNative(uint8_t category, uint16_t effect_id)
 		        (effect_id == FX2_NATIVE_BARBER_PHA_ID) ||
 		        (effect_id == FX2_NATIVE_Z_PITCH_ID) ||
 		        (effect_id == FX2_NATIVE_Z_VIBRATO_ID) ||
-		        (effect_id == FX2_NATIVE_Z_RACKCOMP_ID)) ? 1U : 0U;
+		        (effect_id == FX2_NATIVE_Z_RACKCOMP_ID) ||
+		        (effect_id == FX2_NATIVE_WAVEOD_TS808_ID) ||
+		        (effect_id == FX2_NATIVE_WAVEOD_MUFF_ID) ||
+		        (effect_id == FX2_NATIVE_WAVEOD_TREBLE_ID) ||
+		        (effect_id == FX2_NATIVE_WAVEOD_RAT_ID) ||
+		        (effect_id == FX2_NATIVE_WAVEOD_FUZZ_ID)) ? 1U : 0U;
 	case EXT_CAT_AMP:
 		return ((effect_id >= AMP_NATIVE_NAM_A2_BASE) && (effect_id < AMP_NATIVE_NAM_A2_END)) ? 1U : 0U;
 	case EXT_CAT_NR:
@@ -127,7 +152,12 @@ static inline uint8_t ExtEffectIsNative(uint8_t category, uint16_t effect_id)
 		        (effect_id == FX3_NATIVE_POLY_WHAMMY_ID) ||
 		        (effect_id == FX3_NATIVE_BARBER_PHA_ID) ||
 		        (effect_id == FX3_NATIVE_Z_PITCH_ID) ||
-		        (effect_id == FX3_NATIVE_Z_VIBRATO_ID)) ? 1U : 0U;
+		        (effect_id == FX3_NATIVE_Z_VIBRATO_ID) ||
+		        (effect_id == FX3_NATIVE_WAVEOD_TS808_ID) ||
+		        (effect_id == FX3_NATIVE_WAVEOD_MUFF_ID) ||
+		        (effect_id == FX3_NATIVE_WAVEOD_TREBLE_ID) ||
+		        (effect_id == FX3_NATIVE_WAVEOD_RAT_ID) ||
+		        (effect_id == FX3_NATIVE_WAVEOD_FUZZ_ID)) ? 1U : 0U;
 	case EXT_CAT_DLY:
 		return ((effect_id == DLY_NATIVE_TAPE_ID) ||
 		        (effect_id == DLY_NATIVE_Z_LOFI_ID)) ? 1U : 0U;
@@ -154,6 +184,11 @@ static inline uint8_t ExtEffectEstCpuPct(uint8_t category, uint16_t effect_id)
 	switch (category)
 	{
 	case EXT_CAT_FX1:
+		if (effect_id == FX1_NATIVE_WAVEOD_TS808_ID)  return 13U;
+		if (effect_id == FX1_NATIVE_WAVEOD_MUFF_ID)   return 16U;
+		if (effect_id == FX1_NATIVE_WAVEOD_TREBLE_ID) return 15U;
+		if (effect_id == FX1_NATIVE_WAVEOD_RAT_ID)    return 18U;
+		if (effect_id == FX1_NATIVE_WAVEOD_FUZZ_ID)   return 21U;
 		if (effect_id == FX1_NATIVE_POLY_WHAMMY_ID) return 22U;
 		if (effect_id == FX1_NATIVE_Z_RACKCOMP_ID)  return 2U;
 		if ((effect_id == FX1_NATIVE_STONE_PHA_ID) ||
@@ -162,6 +197,11 @@ static inline uint8_t ExtEffectEstCpuPct(uint8_t category, uint16_t effect_id)
 		if ((effect_id == FX1_NATIVE_OD_ID) || (effect_id == FX1_NATIVE_Z_PITCH_ID)) return 4U;
 		return 6U;
 	case EXT_CAT_FX2:
+		if (effect_id == FX2_NATIVE_WAVEOD_TS808_ID)  return 13U;
+		if (effect_id == FX2_NATIVE_WAVEOD_MUFF_ID)   return 16U;
+		if (effect_id == FX2_NATIVE_WAVEOD_TREBLE_ID) return 15U;
+		if (effect_id == FX2_NATIVE_WAVEOD_RAT_ID)    return 18U;
+		if (effect_id == FX2_NATIVE_WAVEOD_FUZZ_ID)   return 21U;
 		if (effect_id == FX2_NATIVE_POLY_WHAMMY_ID) return 22U;
 		if (effect_id == FX2_NATIVE_Z_RACKCOMP_ID)  return 2U;
 		if ((effect_id == FX2_NATIVE_STONE_PHA_ID) ||
@@ -182,6 +222,11 @@ static inline uint8_t ExtEffectEstCpuPct(uint8_t category, uint16_t effect_id)
 	case EXT_CAT_EQ:
 		return (effect_id == EQ_NATIVE_PEQ_ID) ? 2U : 3U;
 	case EXT_CAT_FX3:
+		if (effect_id == FX3_NATIVE_WAVEOD_TS808_ID)  return 13U;
+		if (effect_id == FX3_NATIVE_WAVEOD_MUFF_ID)   return 16U;
+		if (effect_id == FX3_NATIVE_WAVEOD_TREBLE_ID) return 15U;
+		if (effect_id == FX3_NATIVE_WAVEOD_RAT_ID)    return 18U;
+		if (effect_id == FX3_NATIVE_WAVEOD_FUZZ_ID)   return 21U;
 		if (effect_id == FX3_NATIVE_POLY_WHAMMY_ID) return 22U;
 		if (effect_id == FX3_NATIVE_Z_PITCH_ID)     return 4U;
 		return ((effect_id == FX3_NATIVE_STONE_PHA_ID) ||

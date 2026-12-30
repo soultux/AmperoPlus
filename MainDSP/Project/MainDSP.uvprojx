@@ -880,6 +880,41 @@
               <FilePath>..\..\Components\Effects\Custom\ZoomMS70-CDR\zoom_lofi_delay.c</FilePath>
             </File>
             <File>
+              <FileName>green_drive.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\green_drive.c</FilePath>
+            </File>
+            <File>
+              <FileName>dark_muff_lite.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\dark_muff_lite.c</FilePath>
+            </File>
+            <File>
+              <FileName>treble_boost.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\treble_boost.c</FilePath>
+            </File>
+            <File>
+              <FileName>rodent_dist.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\rodent_dist.c</FilePath>
+            </File>
+            <File>
+              <FileName>round_fuzz.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\round_fuzz.c</FilePath>
+            </File>
+            <File>
+              <FileName>modulators_engine.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\modulators_engine.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_modulators.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Audio\app_modulators.c</FilePath>
+            </File>
+            <File>
               <FileName>native_arena.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\NativeFX\native_arena.c</FilePath>

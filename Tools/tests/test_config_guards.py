@@ -129,9 +129,12 @@ class TestConfigGuards(unittest.TestCase):
           compare converted DSP values (not raw MCU values) for deltas;
         - SetPara() must push the sync-linked param to the DSP when Sync changes."""
         audio_c = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
-        m = re.search(r"void RecallSnapshot\(uint8_t snap_idx\)\s*\{.*?\n\}", audio_c, re.S)
-        self.assertIsNotNone(m, "RecallSnapshot not found")
+        m = re.search(r"static uint8_t snapshot_apply_slot_to_live\(.*?\n\}", audio_c, re.S)
+        self.assertIsNotNone(m, "snapshot_apply_slot_to_live not found")
         recall = m.group(0)
+        # Build 013: RecallSnapshot must delegate to the shared atomic apply helper;
+        # one-shot snapshot_apply_slot_to_live intentionally evaluates with capture_outgoing=0.
+        self.assertIn("snapshot_apply_slot_to_live(snap_idx, &s_cur_snapshots.snap[snap_idx], 1U)", audio_c)
         self.assertIn("HardwareParamter.PresetPara.AlgorPresetPara[b][p] = tgt_safe.param_val[b][p];", recall)
         self.assertIn("HardwareParamter.PresetPara.AlgorPresetPara[b][p] = cur_slot->param_val[b][p];", recall)
         self.assertIn("cur_dsp != tgt_dsp[b][p]", recall)
@@ -151,6 +154,84 @@ class TestConfigGuards(unittest.TestCase):
             text = (REPO_ROOT / "MainMCU" / "Audio" / fn).read_text(encoding="utf-8", errors="replace")
             self.assertNotIn("GetPara(algorType", text, f"{fn} still passes a category to slot-indexed GetPara()")
             self.assertIn("GetParaOfCategory(algorType", text, f"{fn} missing category-aware sync lookup")
+
+    def test_build013_snapshot20_and_modulators_wiring(self):
+        root = REPO_ROOT
+        audio_c = (root / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        for token in ("SnapshotCopy(", "SnapshotRevertActiveToSaved(", "SnapshotSetEditAll(",
+                      "snapshot_broadcast_param(", "snapshot_broadcast_bypass(",
+                      "snapshot_broadcast_patch_vol(", "snapshot_broadcast_tempo("):
+            self.assertIn(token, audio_c, f"missing Snapshots 2.0 token {token}")
+        # Per-snapshot clamping preserved on model change instead of overwriting all 4
+        self.assertIn("snapshot_resync_slot_params", audio_c)
+        # Modulators persisted + synced with the preset lifecycle
+        self.assertIn("ModulatorsLoadForPreset(PresetNum);", audio_c)
+        self.assertIn("ModulatorsStoreForPreset(PresetNum);", audio_c)
+        self.assertIn("ModulatorsSyncToDsp(0U);", audio_c)
+        mcu_h = (root / "MainMCU" / "GUI" / "Screens" / "snapshot_menu.h").read_text(encoding="utf-8")
+        self.assertIn("SnapshotMenuOpen", mcu_h)
+        home_c = (root / "MainMCU" / "GUI" / "Screens" / "preset_home_screen.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("SNAP_LONGPRESS_MS", home_c)
+        self.assertIn("MODULATOR_WORK_STATE", home_c)
+        cfg = (root / "MainMCU" / "Config" / "config.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("#define MODULATOR_WORK_STATE", cfg)
+        self.assertIn("#define MAX_STATE_NUM\t\t\t15", cfg)
+        sm = (root / "MainMCU" / "Core" / "app_state_machine.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("ModulatorWork1ms", sm)
+        self.assertIn("ModulatorWorkInit", sm)
+        self.assertIn("ModulatorWorkDeInit", sm)
+        self.assertIn("ModulatorWorkProcess", sm)
+        # Flash space config for per-preset modulators
+        fsc = (root / "MainMCU" / "Config" / "FlashSpaceConfig.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("FLASH_USER_MODULATORS_START_ADDER", fsc)
+        self.assertIn("FLASH_USER_MODULATORS_SIZE", fsc)
+        # SPI protocol addresses must match MCU/DSP
+        dsp_app_h = (root / "MainDSP" / "Audio" / "app.h").read_text(encoding="utf-8", errors="replace")
+        mcu_spi = (root / "MainMCU" / "Audio" / "dsp_realtime_control.c").read_text(encoding="utf-8", errors="replace")
+        for macro, val in (("ADDR_MOD_CONFIG_CHUNK", "0x30010061"),
+                           ("ADDR_MOD_CONFIG_COMMIT", "0x30010062"),
+                           ("ADDR_MOD_TRIGGER", "0x30010063")):
+            self.assertIn(macro, dsp_app_h)
+            self.assertIn(macro, mcu_spi)
+            self.assertIn(val, dsp_app_h)
+            self.assertIn(val, mcu_spi)
+        # Engine runs before the audio chain and reads base params from tmp_param_val
+        alg_c = (root / "MainDSP" / "Audio" / "app_algorithm.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("app_modulators_process(float_audio_buff, AUDIO_FRAME_LEN);", alg_c)
+        self.assertIn("vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].tmp_param_val", alg_c)
+        # Shared container sizes
+        mod_h = (root / "Components" / "Effects" / "modulators.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("sizeof(PresetModulators_t) == 312U", mod_h)
+        self.assertIn("sizeof(ModDspConfig_t) == 304U", mod_h)
+
+    def test_build013_waveod_drives_registered(self):
+        root = REPO_ROOT
+        ext = (root / "Components" / "Effects" / "ext_slots.h").read_text(encoding="utf-8", errors="replace")
+        for name in ("TS808", "MUFF", "TREBLE", "RAT", "FUZZ"):
+            self.assertIn(f"FX1_NATIVE_WAVEOD_{name}_ID", ext)
+            self.assertIn(f"FX2_NATIVE_WAVEOD_{name}_ID", ext)
+            self.assertIn(f"FX3_NATIVE_WAVEOD_{name}_ID", ext)
+        reg = (root / "Components" / "Effects" / "NativeFX" / "native_fx_registry.c").read_text(encoding="utf-8", errors="replace")
+        self.assertEqual(reg.count("waveod_green_init, waveod_green_process, waveod_green_poll"), 3)
+        self.assertEqual(reg.count("waveod_fuzz_poll"), 3)
+        reg_h = (root / "Components" / "Effects" / "NativeFX" / "native_fx_registry.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("NativeFxPollFn", reg_h)
+        self.assertIn("poll;", reg_h)
+        cfg = (root / "MainMCU" / "Config" / "config.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("(7+13+13+14+3+4+1+5+1+1+1+1+3+5)", cfg)
+        self.assertIn("(13+7+13+14+3+4+1+5+1+1+1+1+3+5)", cfg)
+        self.assertIn("(17+12+1+1+1+1+2+5)", cfg)
+        for fn in ("fx1_parameters.c", "fx2_parameters.c", "fx3_mod_parameters.c"):
+            text = (root / "MainMCU" / "Audio" / fn).read_text(encoding="utf-8", errors="replace")
+            self.assertIn("Waveod_TS808", text, fn)
+            self.assertIn("Waveod_Fuzz", text, fn)
+        defaults = (root / "MainMCU" / "Audio" / "effect_parameter_defaults.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("FX1_Waveod_TS808_ParaDefaultValue", defaults)
+        self.assertIn("FX3_Waveod_Fuzz_ParaDefaultValue", defaults)
+        # MIT attribution retained in ported header(s)
+        dk = (root / "Components" / "Effects" / "Custom" / "waveod" / "waveod_dk.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("MIT License", dk)
+        self.assertIn("Marcos Medeiros", dk)
 
     def test_global_eq_min_default_max_tables_are_consistent(self):
         text = GLOBAL_EQ_PARAMS_C.read_text(encoding="utf-8", errors="replace")
