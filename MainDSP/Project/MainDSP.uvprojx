@@ -860,6 +860,11 @@
               <FilePath>..\..\Components\Effects\Custom\barber_pha.c</FilePath>
             </File>
             <File>
+              <FileName>detune_native.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\detune_native.c</FilePath>
+            </File>
+            <File>
               <FileName>zoom_rack_comp.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\Custom\ZoomMS70-CDR\zoom_rack_comp.c</FilePath>

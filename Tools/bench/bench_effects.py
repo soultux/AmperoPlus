@@ -54,6 +54,7 @@ NATIVE_SOURCES = [
     ZOOM_DIR / "zoom_lofi_delay.c",
     EFFECTS_DIR / "Custom" / "poly_whammy.c",
     EFFECTS_DIR / "Custom" / "barber_pha.c",
+    EFFECTS_DIR / "Custom" / "detune_native.c",
     EFFECTS_DIR / "Custom" / "waveod" / "green_drive.c",
     EFFECTS_DIR / "Custom" / "waveod" / "treble_boost.c",
     EFFECTS_DIR / "Custom" / "waveod" / "rodent_dist.c",

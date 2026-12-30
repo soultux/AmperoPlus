@@ -59,6 +59,8 @@ typedef struct
 
 static const BenchSpec_t s_specs[] = {
     /* FX1/FX2/FX3 native effects */
+    { "Detune (native)", EXT_CAT_FX3, FX3_LEGACY_DETUNE_ID,
+      { 128, 128, 128, 0 } },
     { "Poly Whammy (+12 st)", EXT_CAT_FX1, FX1_NATIVE_POLY_WHAMMY_ID,
       { 255, 36, 24, 128, 255, 166, 128, 0 } },
     { "Poly Whammy (+24 st)", EXT_CAT_FX1, FX1_NATIVE_POLY_WHAMMY_ID,

@@ -11,7 +11,8 @@
  *   - Both 8 KB FFT time and 8 KB FFT freq scratch buffers live in zero-wait-state DTCM
  *     (g_pw_dtcm_time / g_pw_dtcm_freq), while all 2048-pt CMSIS twiddle tables (~19.6 KB)
  *     fit completely inside the 32 KB Cortex-M7 D-cache!
- *   - Double-buffered ana_buf[2], syn_buf[2], mag_buf[2] -> ZERO large SDRAM memcpy calls!
+ *   - Double-buffered ana_buf[2], mag_buf[2] + compact previous-peak synthesis metadata
+ *     (no syn_buf: zero large SDRAM memcpys, half the stage-1 spectrum writes).
  *   - 2-Stage pipelined PV hop across consecutive 64-sample audio blocks for -48..+12 st
  *     and strictly <= 1 hop/block up to +24 st.
  *   - Scaled Identity Phase Locking (Laroche & Dolson) via peak-only complex phasor rotation
@@ -85,11 +86,21 @@ typedef struct
 	float fft_freq[POLY_WHAMMY_FFT_SIZE + 2U];           /*  8 KB freq-domain FFT scratch (host) */
 #endif
 	float ana_buf[2][POLY_WHAMMY_FFT_SIZE];              /* 16 KB double-buffered analysis spectra */
-	float syn_buf[2][POLY_WHAMMY_FFT_SIZE];              /* 16 KB double-buffered synthesis spectra */
 	float mag_buf[2][POLY_WHAMMY_NUM_BINS];              /*  8 KB double-buffered magnitudes */
 	uint16_t peaks[POLY_WHAMMY_MAX_PEAKS];               /* 0.25 KB detected spectral peak indices */
+	uint16_t peak_bound[POLY_WHAMMY_MAX_PEAKS];          /* 0.25 KB valley-split region end per peak */
 	float peak_cr[POLY_WHAMMY_MAX_PEAKS];                /* 0.5 KB per-peak cos(phase_rot) */
 	float peak_sr[POLY_WHAMMY_MAX_PEAKS];                /* 0.5 KB per-peak sin(phase_rot) */
+	float peak_ana_phase[POLY_WHAMMY_MAX_PEAKS];         /* 0.5 KB current peak analysis phase */
+	float peak_delta[POLY_WHAMMY_MAX_PEAKS];             /* 0.5 KB phase rotation applied per peak */
+	/* Previous-hop synthesis metadata: reconstructs prev_syn phase on demand,
+	 * eliminating the 16 KB syn_buf double buffer and its 8 KB/hop SDRAM writes. */
+	uint16_t prev_peak_bin[POLY_WHAMMY_MAX_PEAKS];
+	uint16_t prev_peak_bound[POLY_WHAMMY_MAX_PEAKS];
+	float prev_peak_ana_phase[POLY_WHAMMY_MAX_PEAKS];
+	float prev_peak_delta[POLY_WHAMMY_MAX_PEAKS];
+	uint16_t prev_num_peaks;
+	uint16_t prev_k_cut;
 } PolyWhammySdram_t;
 
 /* Per-instance DTCM runtime state (~360 B, allocated from dynamic native DTCM arena) */
@@ -117,7 +128,6 @@ typedef struct
 
 	/* Double-buffer slot indices (0 or 1, toggled without memcpy) */
 	uint8_t  ana_slot;         /* Index of current analysis spectrum & magnitudes */
-	uint8_t  syn_slot;         /* Index of last synthesized spectrum */
 
 	/* 2-stage pipelined PV hop state (Stage 0 -> Stage 1 across 2 audio blocks) */
 	int64_t  pend_ana_end;

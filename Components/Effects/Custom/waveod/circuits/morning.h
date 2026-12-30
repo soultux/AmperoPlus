@@ -1,7 +1,12 @@
 /* The Morning Glory (Blues Breaker + JFET output gain stage) circuit for Champs Lab native FX.
  * Netlist adapted from the Aion FX Cerulean / JHS Morning Glory schematics and generated with the
  * waveod tools/circuits (MIT, Copyright (c) 2026 Marcos Medeiros) dk_header method.
- * Stages: morning_stages; knobs: drive 0, tone 1, level 2, hicut 3 (rotations 0..1). */
+ * Stages: morning_stages; knobs: drive 0, tone 1, level 2, hicut 3 (rotations 0..1).
+ * Build 022: the two identical 1N4148 antiparallel pairs in series in S2 (nodes 6-7-5) are
+ * collapsed into one equivalent antiparallel pair (same Is, nvt x2) across nodes 6-5.
+ * That single memoryless port can be tabulated (dk_tab_build) instead of solved by
+ * 2-port Newton on every 4x sample. The isolated node 7 conductance is kept so the
+ * S2 nodal matrix stays non-singular; it is decoupled from the audio path. */
 static const dk_g_t MORNING_S1_G[] = {
     { 1, 0, 4.545454545e-07f },
     { 2, 0, 1.000000000e-06f },
@@ -57,16 +62,15 @@ static const dk_pot_t MORNING_S2_POT[] = {
     { 3, 8, 8, 3, 1.000000000e+05f },   /* hicut */
 };
 static const dk_port_t MORNING_S2_PORT[] = {
-    { 1, 6, 7, { 6, 7, 0 }, { 1.000000000e+00f, -1.000000000e+00f, 0.000000000e+00f }, 2.520000000e-09f, 4.529270400e-02f, 0.000000000e+00f },
-    { 1, 7, 5, { 7, 5, 0 }, { 1.000000000e+00f, -1.000000000e+00f, 0.000000000e+00f }, 2.520000000e-09f, 4.529270400e-02f, 0.000000000e+00f },
+    { 1, 6, 5, { 6, 5, 0 }, { 1.000000000e+00f, -1.000000000e+00f, 0.000000000e+00f }, 2.520000000e-09f, 9.058540800e-02f, 0.000000000e+00f },
 };
-static const uint8_t MORNING_S2_GROUP[] = { 0, 2 };
+static const uint8_t MORNING_S2_GROUP[] = { 0, 1 };
 #define MORNING_S2_NI 1
 #define MORNING_S2_NC 3
-#define MORNING_S2_NP 2
+#define MORNING_S2_NP 1
 #define MORNING_S2_NO 1
-#define MORNING_S2_KINDS 0x5
-static const dk_desc_t MORNING_S2 = { MORNING_S2_G, 5, MORNING_S2_RAW, 3, MORNING_S2_C, 3, MORNING_S2_POT, 1, MORNING_S2_PORT, 2, MORNING_S2_GROUP, 1, 8, 1, { 1 }, { 1.000000000e+03f }, 1, { 5 } };
+#define MORNING_S2_KINDS 0x1
+static const dk_desc_t MORNING_S2 = { MORNING_S2_G, 5, MORNING_S2_RAW, 3, MORNING_S2_C, 3, MORNING_S2_POT, 1, MORNING_S2_PORT, 1, MORNING_S2_GROUP, 1, 8, 1, { 1 }, { 1.000000000e+03f }, 1, { 5 } };
 
 static const dk_g_t MORNING_S3_G[] = {
     { 1, 2, 1.000000000e-03f },

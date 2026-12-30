@@ -154,6 +154,7 @@ typedef struct {
 	unsigned set;
 	dk_stage s1, s2, s3;
 	os4_t os;
+	float tab[2][WAVEOD_TAB_N + 1];
 } WaveodMorningState_t;
 
 /* Native FX adapters (implemented in the per-effect C files). */

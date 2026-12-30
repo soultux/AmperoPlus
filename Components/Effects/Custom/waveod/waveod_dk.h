@@ -137,9 +137,13 @@ static inline void dk_stamp(dk_work *w, int a, int b, double g)
     if (a && b) { w->G[a - 1][b - 1] -= g; w->G[b - 1][a - 1] -= g; }
 }
 
+#ifndef DK_BUILD_ATTR
+#define DK_BUILD_ATTR
+#endif
+
 /* the state-space matrices into `m` for the pots' rotations rot[] (0..1) at sample rate fs; the state (capacitor
  * histories) is kept, so a pot moves as on the real circuit */
-static inline void dk_build(const dk_stage *st, dk_mat_t *m, dk_work *wk, const float *rot, float fs)
+static inline DK_BUILD_ATTR void dk_build(const dk_stage *st, dk_mat_t *m, dk_work *wk, const float *rot, float fs)
 {
     const dk_desc_t *d = st->d;
     int n = d->nn, nc = d->nc, np = d->np, ni = d->nin, w = ni + nc + np;

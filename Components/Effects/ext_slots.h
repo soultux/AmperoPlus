@@ -36,6 +36,11 @@
 /* Container flags */
 #define EXT_SLOTS_CONTAINER_CUSTOM 0x01U /* At least one slot has category != slot_idx */
 
+/* Stock Detune model indices (kept unchanged so presets/UI match; DSP runs an optimized native engine) */
+#define FX1_LEGACY_DETUNE_ID 41U
+#define FX2_LEGACY_DETUNE_ID 41U
+#define FX3_LEGACY_DETUNE_ID 4U
+
 /* Native multi-instance effect IDs appended after stock ADSP_Algor tables */
 #define FX1_NATIVE_POLY_WHAMMY_ID 60U    /* Poly Whammy (multi-instance polyphonic pitch) */
 #define FX1_NATIVE_OD_ID         61U     /* Native Overdrive (multi-instance) */
@@ -112,7 +117,8 @@ static inline uint8_t ExtEffectIsNative(uint8_t category, uint16_t effect_id)
 	switch (category)
 	{
 	case EXT_CAT_FX1:
-		return ((effect_id == FX1_NATIVE_POLY_WHAMMY_ID) ||
+		return ((effect_id == FX1_LEGACY_DETUNE_ID) ||
+		        (effect_id == FX1_NATIVE_POLY_WHAMMY_ID) ||
 		        (effect_id == FX1_NATIVE_OD_ID) ||
 		        (effect_id == FX1_NATIVE_STONE_PHA_ID) ||
 		        (effect_id == FX1_NATIVE_BARBER_PHA_ID) ||
@@ -124,7 +130,8 @@ static inline uint8_t ExtEffectIsNative(uint8_t category, uint16_t effect_id)
 		        (effect_id == FX1_NATIVE_WAVEOD_RAT_ID) ||
 		        (effect_id == FX1_NATIVE_WAVEOD_MORNING_ID)) ? 1U : 0U;
 	case EXT_CAT_FX2:
-		return ((effect_id == FX2_NATIVE_POLY_WHAMMY_ID) ||
+		return ((effect_id == FX2_LEGACY_DETUNE_ID) ||
+		        (effect_id == FX2_NATIVE_POLY_WHAMMY_ID) ||
 		        (effect_id == FX2_NATIVE_OD_ID) ||
 		        (effect_id == FX2_NATIVE_STONE_PHA_ID) ||
 		        (effect_id == FX2_NATIVE_BARBER_PHA_ID) ||
@@ -144,7 +151,8 @@ static inline uint8_t ExtEffectIsNative(uint8_t category, uint16_t effect_id)
 	case EXT_CAT_EQ:
 		return (effect_id == EQ_NATIVE_PEQ_ID) ? 1U : 0U;
 	case EXT_CAT_FX3:
-		return ((effect_id == FX3_NATIVE_STONE_PHA_ID) ||
+		return ((effect_id == FX3_LEGACY_DETUNE_ID) ||
+		        (effect_id == FX3_NATIVE_STONE_PHA_ID) ||
 		        (effect_id == FX3_NATIVE_POLY_WHAMMY_ID) ||
 		        (effect_id == FX3_NATIVE_BARBER_PHA_ID) ||
 		        (effect_id == FX3_NATIVE_Z_PITCH_ID) ||
@@ -179,6 +187,7 @@ static inline uint8_t ExtEffectEstCpuPct(uint8_t category, uint16_t effect_id)
 	switch (category)
 	{
 	case EXT_CAT_FX1:
+		if (effect_id == FX1_LEGACY_DETUNE_ID)        return 4U;
 		if (effect_id == FX1_NATIVE_WAVEOD_TS808_ID)  return 13U;
 		if (effect_id == FX1_NATIVE_WAVEOD_TREBLE_ID) return 15U;
 		if (effect_id == FX1_NATIVE_WAVEOD_RAT_ID)    return 18U;
@@ -191,6 +200,7 @@ static inline uint8_t ExtEffectEstCpuPct(uint8_t category, uint16_t effect_id)
 		if ((effect_id == FX1_NATIVE_OD_ID) || (effect_id == FX1_NATIVE_Z_PITCH_ID)) return 4U;
 		return 6U;
 	case EXT_CAT_FX2:
+		if (effect_id == FX2_LEGACY_DETUNE_ID)        return 4U;
 		if (effect_id == FX2_NATIVE_WAVEOD_TS808_ID)  return 13U;
 		if (effect_id == FX2_NATIVE_WAVEOD_TREBLE_ID) return 15U;
 		if (effect_id == FX2_NATIVE_WAVEOD_RAT_ID)    return 18U;
@@ -215,6 +225,7 @@ static inline uint8_t ExtEffectEstCpuPct(uint8_t category, uint16_t effect_id)
 	case EXT_CAT_EQ:
 		return (effect_id == EQ_NATIVE_PEQ_ID) ? 2U : 3U;
 	case EXT_CAT_FX3:
+		if (effect_id == FX3_LEGACY_DETUNE_ID)        return 4U;
 		if (effect_id == FX3_NATIVE_WAVEOD_TS808_ID)  return 13U;
 		if (effect_id == FX3_NATIVE_WAVEOD_TREBLE_ID) return 15U;
 		if (effect_id == FX3_NATIVE_WAVEOD_RAT_ID)    return 18U;

@@ -8,7 +8,8 @@
  *   2. Both 8 KB FFT time and 8 KB FFT freq scratch buffers live in zero-wait-state DTCM
  *      (g_pw_dtcm_time / g_pw_dtcm_freq), while all 2048-pt CMSIS twiddle tables (~19.6 KB)
  *      stay hot inside the 32 KB Cortex-M7 D-cache.
- *   3. Double-buffered ana_buf[2], syn_buf[2], mag_buf[2] -> ZERO large SDRAM memcpy calls!
+ *   3. Double-buffered ana_buf[2], mag_buf[2] + compact previous-peak synthesis metadata
+ *      (no syn_buf copy: stage 1 writes only fft_freq, not a second full spectrum).
  *   4. 2-Stage Pipelined PV Hop: for -48..+12 st (ha_step = 64 @ 22.05 kHz = 2 audio blocks),
  *      Stage 0 (Window + Forward 2048-pt FFT + Magnitudes) runs on block 2k and Stage 1
  *      (Peak Phase Lock + Complex Rotation + Inverse 2048-pt FFT + OLA) runs on block 2k+1.
@@ -536,13 +537,9 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 #endif
 	const uint8_t cur_ana_slot  = st->ana_slot;
 	const uint8_t prev_ana_slot = (uint8_t)(cur_ana_slot ^ 1U);
-	const uint8_t prev_syn_slot = st->syn_slot;
-	const uint8_t cur_syn_slot  = (uint8_t)(prev_syn_slot ^ 1U);
 
 	const float * const cur_ana  = sd->ana_buf[cur_ana_slot];
 	const float * const prev_ana = sd->ana_buf[prev_ana_slot];
-	const float * const prev_syn = sd->syn_buf[prev_syn_slot];
-	float * const cur_syn        = sd->syn_buf[cur_syn_slot];
 	const float * const mag      = sd->mag_buf[cur_ana_slot];
 
 	const int64_t ana_end_idx = st->pend_ana_end;
@@ -575,8 +572,8 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 	}
 
 	/* 4. Zero-Phase Brickwall Cutoff + Peak-Only Scaled Identity Phase Locking.
-	 *    Writes simultaneously to DTCM fft_freq (for zero-wait IFFT) and cur_syn (for next hop).
-	 *    ZERO separate memcpy of prev_ana, prev_syn, or prev_mag! */
+	 *    Writes only DTCM fft_freq (zero-wait IFFT); the previous synthesized spectrum
+	 *    phase is reconstructed from compact per-peak metadata instead of a full syn_buf. */
 	{
 		uint32_t k_cut = POLY_WHAMMY_HALF_FFT;
 		uint32_t k_taper_start = POLY_WHAMMY_HALF_FFT;
@@ -591,48 +588,36 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 		}
 
 		fft_freq[0] = cur_ana[0];
-		cur_syn[0]  = cur_ana[0];
 		if (ratio > 1.01f)
 		{
 			fft_freq[1] = 0.0f;
-			cur_syn[1]  = 0.0f;
 		}
 		else
 		{
 			fft_freq[1] = cur_ana[1];
-			cur_syn[1]  = cur_ana[1];
 		}
 
 		if (is_transient || (fabsf(ratio - 1.0f) < 1.0e-4f))
 		{
 			/* Exact phase lock on pick attacks and exact unison (zero atan2f/sincosf!) */
 			uint32_t flat_end = (k_taper_start < k_cut) ? (k_taper_start + 1U) : k_cut;
+			sd->prev_num_peaks = 0U;
 			for (k = 1U; k < flat_end; k++)
 			{
-				float re = cur_ana[2U * k];
-				float im = cur_ana[2U * k + 1U];
-				fft_freq[2U * k]      = re;
-				fft_freq[2U * k + 1U] = im;
-				cur_syn[2U * k]       = re;
-				cur_syn[2U * k + 1U]  = im;
+				fft_freq[2U * k]      = cur_ana[2U * k];
+				fft_freq[2U * k + 1U] = cur_ana[2U * k + 1U];
 			}
 			for (; k < k_cut; k++)
 			{
 				float t = (float)(k - k_taper_start) * (1.0f / 16.0f);
 				float g = 1.0f - t * t * (3.0f - 2.0f * t);
-				float re = cur_ana[2U * k] * g;
-				float im = cur_ana[2U * k + 1U] * g;
-				fft_freq[2U * k]      = re;
-				fft_freq[2U * k + 1U] = im;
-				cur_syn[2U * k]       = re;
-				cur_syn[2U * k + 1U]  = im;
+				fft_freq[2U * k]      = cur_ana[2U * k] * g;
+				fft_freq[2U * k + 1U] = cur_ana[2U * k + 1U] * g;
 			}
-			for (; k < POLY_WHAMMY_HALF_FFT; k++)
+			if (k_cut < POLY_WHAMMY_HALF_FFT)
 			{
-				fft_freq[2U * k]      = 0.0f;
-				fft_freq[2U * k + 1U] = 0.0f;
-				cur_syn[2U * k]       = 0.0f;
-				cur_syn[2U * k + 1U]  = 0.0f;
+				memset(&fft_freq[2U * k_cut], 0,
+				       (POLY_WHAMMY_HALF_FFT - k_cut) * 2U * sizeof(float));
 			}
 		}
 		else
@@ -643,8 +628,18 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 			const float inv_ha = 1.0f / f_ha;
 			float peak_thresh = st->pend_max_mag * 1.0e-3f;
 			uint16_t * const peaks = sd->peaks;
+			uint16_t * const peak_bound = sd->peak_bound;
 			float * const peak_cr = sd->peak_cr;
 			float * const peak_sr = sd->peak_sr;
+			float * const peak_ana_phase = sd->peak_ana_phase;
+			float * const peak_delta = sd->peak_delta;
+			const uint16_t prev_num_peaks = sd->prev_num_peaks;
+			const uint16_t prev_k_cut = sd->prev_k_cut;
+			const uint16_t * const prev_peak_bin = sd->prev_peak_bin;
+			const uint16_t * const prev_peak_bound = sd->prev_peak_bound;
+			const float * const prev_peak_ana_phase = sd->prev_peak_ana_phase;
+			const float * const prev_peak_delta = sd->prev_peak_delta;
+			uint32_t prev_region = 0U;
 
 			if (peak_thresh < 1.0e-5f)
 			{
@@ -664,158 +659,144 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 				}
 			}
 
-			/* 4b. Compute phase advance & ONE rotation phasor (cr, sr) per spectral peak */
+			/* 4b. Compute phase advance & ONE rotation phasor (cr, sr) per spectral peak.
+			 * Reuse cached previous analysis phase at persistent peaks and reconstruct the
+			 * previous synthesized phase from the previous hop's peak rotation metadata. */
 			for (uint32_t p_idx = 0U; p_idx < num_peaks; p_idx++)
 			{
 				uint32_t p = peaks[p_idx];
 				uint32_t p2 = 2U * p;
 				float ph_ana = pw_fast_atan2f(cur_ana[p2 + 1U], cur_ana[p2]);
-				float ph_prev_ana = pw_fast_atan2f(prev_ana[p2 + 1U], prev_ana[p2]);
-				float ps_re = prev_syn[p2];
-				float ps_im = prev_syn[p2 + 1U];
-				float ph_prev_syn = ((ps_re * ps_re + ps_im * ps_im) > 1.0e-18f)
-				                    ? pw_fast_atan2f(ps_im, ps_re)
-				                    : ph_prev_ana;
-				float omega_p = bin_to_rad * (float)p;
-				float dp = pw_wrap_pi_fast(ph_ana - ph_prev_ana - omega_p * f_ha);
-				float inst_w = omega_p + dp * inv_ha;
-				float ph_syn = pw_wrap_pi_fast(ph_prev_syn + inst_w * f_hs);
-				pw_fast_sincosf(ph_syn - ph_ana, &peak_sr[p_idx], &peak_cr[p_idx]);
+				float ph_prev_ana;
+				float ph_prev_syn;
+				float omega_p;
+				float dp;
+				float inst_w;
+				float ph_syn;
+				float delta;
+				peak_ana_phase[p_idx] = ph_ana;
+				while ((prev_region + 1U < prev_num_peaks) && (p > prev_peak_bound[prev_region]))
+				{
+					prev_region++;
+				}
+				if ((prev_num_peaks > 0U) && (p == prev_peak_bin[prev_region]))
+				{
+					ph_prev_ana = prev_peak_ana_phase[prev_region];
+				}
+				else
+				{
+					ph_prev_ana = pw_fast_atan2f(prev_ana[p2 + 1U], prev_ana[p2]);
+				}
+				if ((prev_num_peaks > 0U) && (p < prev_k_cut))
+				{
+					ph_prev_syn = pw_wrap_pi_fast(ph_prev_ana + prev_peak_delta[prev_region]);
+				}
+				else
+				{
+					ph_prev_syn = ph_prev_ana;
+				}
+				omega_p = bin_to_rad * (float)p;
+				dp = pw_wrap_pi_fast(ph_ana - ph_prev_ana - omega_p * f_ha);
+				inst_w = omega_p + dp * inv_ha;
+				ph_syn = pw_wrap_pi_fast(ph_prev_syn + inst_w * f_hs);
+				delta = ph_syn - ph_ana;
+				peak_delta[p_idx] = delta;
+				pw_fast_sincosf(delta, &peak_sr[p_idx], &peak_cr[p_idx]);
 			}
 
-			/* 4c. Valley-split Scaled Identity Phase Locking via 4-FLOP complex rotation */
 			if (num_peaks > 0U)
 			{
-				uint32_t p_idx = 0U;
-				uint32_t cur_p = peaks[0];
-				float cur_cr = peak_cr[0];
-				float cur_sr = peak_sr[0];
-				uint32_t next_bound = k_cut;
-
-				if (num_peaks > 1U)
+				uint32_t p_idx;
+				/* Precompute valley-split region ends once (O(k_cut) total) */
+				for (uint32_t i = 0U; i < num_peaks; i++)
 				{
-					uint32_t v_bin = cur_p;
-					float v_mag = mag[cur_p];
-					for (uint32_t b = cur_p + 1U; b < peaks[1]; b++)
+					if (i + 1U < num_peaks)
 					{
-						if (mag[b] <= v_mag)
+						uint32_t cur_p = peaks[i];
+						uint32_t nxt_p = peaks[i + 1U];
+						uint32_t v_bin = cur_p;
+						float v_mag = mag[cur_p];
+						for (uint32_t b = cur_p + 1U; b < nxt_p; b++)
 						{
-							v_mag = mag[b];
-							v_bin = b;
-						}
-					}
-					next_bound = v_bin;
-				}
-
-				/* Flat passband [1 .. k_taper_start]: pure 4-FLOP complex rotation */
-				uint32_t flat_end = (k_taper_start < k_cut) ? (k_taper_start + 1U) : k_cut;
-				for (k = 1U; k < flat_end; k++)
-				{
-					while ((p_idx + 1U < num_peaks) && (k > next_bound))
-					{
-						p_idx++;
-						cur_p = peaks[p_idx];
-						cur_cr = peak_cr[p_idx];
-						cur_sr = peak_sr[p_idx];
-						if (p_idx + 1U < num_peaks)
-						{
-							uint32_t nxt_p = peaks[p_idx + 1U];
-							uint32_t v_bin = cur_p;
-							float v_mag = mag[cur_p];
-							for (uint32_t b = cur_p + 1U; b < nxt_p; b++)
+							if (mag[b] <= v_mag)
 							{
-								if (mag[b] <= v_mag)
-								{
-									v_mag = mag[b];
-									v_bin = b;
-								}
+								v_mag = mag[b];
+								v_bin = b;
 							}
-							next_bound = v_bin;
 						}
-						else
-						{
-							next_bound = k_cut;
-						}
+						peak_bound[i] = (uint16_t)v_bin;
 					}
+					else
 					{
-						float re = cur_ana[2U * k];
-						float im = cur_ana[2U * k + 1U];
-						float ore = re * cur_cr - im * cur_sr;
-						float oim = re * cur_sr + im * cur_cr;
-						fft_freq[2U * k]      = ore;
-						fft_freq[2U * k + 1U] = oim;
-						cur_syn[2U * k]       = ore;
-						cur_syn[2U * k + 1U]  = oim;
+						peak_bound[i] = (uint16_t)k_cut;
 					}
 				}
 
-				/* Smooth 16-bin anti-aliasing rolloff [flat_end .. k_cut - 1] */
-				for (; k < k_cut; k++)
+				/* Save current synthesis metadata for the next hop's phase reference */
+				for (uint32_t i = 0U; i < num_peaks; i++)
 				{
-					while ((p_idx + 1U < num_peaks) && (k > next_bound))
+					sd->prev_peak_bin[i] = peaks[i];
+					sd->prev_peak_bound[i] = peak_bound[i];
+					sd->prev_peak_ana_phase[i] = peak_ana_phase[i];
+					sd->prev_peak_delta[i] = peak_delta[i];
+				}
+				sd->prev_num_peaks = (uint16_t)num_peaks;
+				sd->prev_k_cut = (uint16_t)k_cut;
+
+				/* 4c. Valley-split Scaled Identity Phase Locking via 4-FLOP complex rotation */
+				{
+					float cur_cr = peak_cr[0];
+					float cur_sr = peak_sr[0];
+					uint32_t flat_end = (k_taper_start < k_cut) ? (k_taper_start + 1U) : k_cut;
+					p_idx = 0U;
+					for (k = 1U; k < flat_end; k++)
 					{
-						p_idx++;
-						cur_p = peaks[p_idx];
-						cur_cr = peak_cr[p_idx];
-						cur_sr = peak_sr[p_idx];
-						if (p_idx + 1U < num_peaks)
+						while ((p_idx + 1U < num_peaks) && (k > peak_bound[p_idx]))
 						{
-							uint32_t nxt_p = peaks[p_idx + 1U];
-							uint32_t v_bin = cur_p;
-							float v_mag = mag[cur_p];
-							for (uint32_t b = cur_p + 1U; b < nxt_p; b++)
-							{
-								if (mag[b] <= v_mag)
-								{
-									v_mag = mag[b];
-									v_bin = b;
-								}
-							}
-							next_bound = v_bin;
+							p_idx++;
+							cur_cr = peak_cr[p_idx];
+							cur_sr = peak_sr[p_idx];
 						}
-						else
 						{
-							next_bound = k_cut;
+							float re = cur_ana[2U * k];
+							float im = cur_ana[2U * k + 1U];
+							fft_freq[2U * k]      = re * cur_cr - im * cur_sr;
+							fft_freq[2U * k + 1U] = re * cur_sr + im * cur_cr;
 						}
 					}
+					/* Smooth 16-bin anti-aliasing rolloff [flat_end .. k_cut - 1] */
+					for (; k < k_cut; k++)
 					{
-						float t = (float)(k - k_taper_start) * (1.0f / 16.0f);
-						float g = 1.0f - t * t * (3.0f - 2.0f * t);
-						float re = cur_ana[2U * k];
-						float im = cur_ana[2U * k + 1U];
-						float ore = (re * cur_cr - im * cur_sr) * g;
-						float oim = (re * cur_sr + im * cur_cr) * g;
-						fft_freq[2U * k]      = ore;
-						fft_freq[2U * k + 1U] = oim;
-						cur_syn[2U * k]       = ore;
-						cur_syn[2U * k + 1U]  = oim;
+						while ((p_idx + 1U < num_peaks) && (k > peak_bound[p_idx]))
+						{
+							p_idx++;
+							cur_cr = peak_cr[p_idx];
+							cur_sr = peak_sr[p_idx];
+						}
+						{
+							float t = (float)(k - k_taper_start) * (1.0f / 16.0f);
+							float g = 1.0f - t * t * (3.0f - 2.0f * t);
+							float re = cur_ana[2U * k];
+							float im = cur_ana[2U * k + 1U];
+							fft_freq[2U * k]      = (re * cur_cr - im * cur_sr) * g;
+							fft_freq[2U * k + 1U] = (re * cur_sr + im * cur_cr) * g;
+						}
 					}
+				}
+				if (k_cut < POLY_WHAMMY_HALF_FFT)
+				{
+					memset(&fft_freq[2U * k_cut], 0,
+					       (POLY_WHAMMY_HALF_FFT - k_cut) * 2U * sizeof(float));
 				}
 			}
 			else
 			{
-				/* Silent frame: zero spectrum cleanly */
-				for (k = 1U; k < k_cut; k++)
-				{
-					fft_freq[2U * k]      = 0.0f;
-					fft_freq[2U * k + 1U] = 0.0f;
-					cur_syn[2U * k]       = 0.0f;
-					cur_syn[2U * k + 1U]  = 0.0f;
-				}
-			}
-
-			/* Brickwall zero above k_cut */
-			for (k = k_cut; k < POLY_WHAMMY_HALF_FFT; k++)
-			{
-				fft_freq[2U * k]      = 0.0f;
-				fft_freq[2U * k + 1U] = 0.0f;
-				cur_syn[2U * k]       = 0.0f;
-				cur_syn[2U * k + 1U]  = 0.0f;
+				/* Silent frame: zero spectrum cleanly (DC/Nyquist already set above) */
+				sd->prev_num_peaks = 0U;
+				memset(&fft_freq[2], 0, (POLY_WHAMMY_FFT_SIZE - 2U) * sizeof(float));
 			}
 		}
 	}
-
-	st->syn_slot = cur_syn_slot;
 
 	/* 5. Inverse 2048-pt Real FFT: merge + 1024-pt CFFT execute 100% in DTCM! */
 #ifdef POLY_WHAMMY_HOST_TEST
@@ -972,15 +953,32 @@ void poly_whammy_process(void *state, float *data, uint16_t frame_size,
 	}
 
 	/* 2. 2-Stage Pipelined PV Hop Scheduler (in 22.05 kHz samples; 32 arrive per block):
-	 *    - For r <= 2.0 (-48..+12 st): ha_step = 64 (2 blocks), so Stage 0 runs on block 2k
-	 *      and Stage 1 runs on block 2k+1 (~10–14% peak DSP, 50–93.75% Hann COLA).
-	 *    - For 2.0 < r <= 4.0 (+13..+24 st): ha_step = 128/r (64 down to 32 -> Hs=128 exact
-	 *      50% Hann COLA), strictly at most 1 hop/block (~22% peak DSP at +24 st). */
+	 *    - r >= 1: unchanged (ha=64 up to +12 st; ha=128/r from +13..+24 st -> Hs=128
+	 *      exact 50% Hann COLA, at most 1 hop/block).
+	 *    - r < 1 (downshifts): ha = min(128, 64/r), so the synthesis hop stays Hs=64
+	 *      (same overlap/latency class as unison) but downshifts perform up to 2x fewer
+	 *      FFT hops than the old fixed ha=64. */
 	st->ratio_sm += 0.35f * (ratio_tgt - st->ratio_sm);
 	{
 		float r = pw_clampf(st->ratio_sm, 0.0625f, 4.0f);
-		float ha_step = (r > 2.0f) ? (128.0f / r) : 64.0f;
+		float ha_step;
 		float lead;
+		if (r < 1.0f)
+		{
+			ha_step = 64.0f / r;
+		}
+		else if (r > 2.0f)
+		{
+			ha_step = 128.0f / r;
+		}
+		else
+		{
+			ha_step = 64.0f;
+		}
+		if (ha_step > 128.0f)
+		{
+			ha_step = 128.0f;
+		}
 		if (ha_step < 32.0f)
 		{
 			ha_step = 32.0f;

@@ -12,6 +12,7 @@
 #include "Custom/ZoomMS70-CDR/zoom_lofi_delay.h"
 #include "Custom/poly_whammy.h"
 #include "Custom/barber_pha.h"
+#include "Custom/detune.h"
 #include "Custom/waveod/waveod_drive.h"
 
 #ifndef NATIVE_FX_HOST_TEST
@@ -73,6 +74,22 @@ static void nam_a2_native_process(void *state, float *data, uint16_t frame_size,
 #endif
 
 static const EffectVTable_t s_native_fx_table[] = {
+	/* Stock Detune model IDs overridden by the optimized native engine */
+	{
+		EXT_CAT_FX1, FX1_LEGACY_DETUNE_ID,
+		(uint32_t)sizeof(DetuneNativeState_t), DETUNE_NATIVE_SDRAM_BYTES, 4U,
+		detune_native_init, detune_native_process
+	},
+	{
+		EXT_CAT_FX2, FX2_LEGACY_DETUNE_ID,
+		(uint32_t)sizeof(DetuneNativeState_t), DETUNE_NATIVE_SDRAM_BYTES, 4U,
+		detune_native_init, detune_native_process
+	},
+	{
+		EXT_CAT_FX3, FX3_LEGACY_DETUNE_ID,
+		(uint32_t)sizeof(DetuneNativeState_t), DETUNE_NATIVE_SDRAM_BYTES, 4U,
+		detune_native_init, detune_native_process
+	},
 	/* FX1: Poly Whammy (4096-pt phase-locked polyphonic pitch shifter) */
 	{
 		EXT_CAT_FX1, FX1_NATIVE_POLY_WHAMMY_ID,

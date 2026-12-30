@@ -306,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B021")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B022")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -377,6 +377,43 @@ class TestConfigGuards(unittest.TestCase):
         self.assertRegex(led, r"SetLEDState\(FS_LED_Cyan\[1\],\s*LED_STATE_FLASH,\s*TepTempoTime/2\);")
         self.assertNotRegex(led, r"SetLEDState\(FS_LED_Cyan\[[01]\],\s*LED_STATE_ON")
         self.assertNotRegex(led, r"SetLEDState\(FS_LED_Blue\[1\],\s*LED_STATE_FLASH")
+
+    def test_b022_performance_guards(self):
+        """Build 022: Morning Glory tabulated single-port path + -O3, native Detune
+        override, and Poly Whammy compact synthesis metadata / downshift scheduler."""
+        makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("morning_glory.o: COMMON_CFLAGS += -O3", makefile)
+        self.assertIn("detune_native.o: COMMON_CFLAGS += -O3", makefile)
+
+        morning = (REPO_ROOT / "Components" / "Effects" / "Custom" / "waveod" / "morning_glory.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("dk_tab_build", morning)
+        self.assertIn("morning_run", morning)
+        self.assertNotIn("os4_run2", morning)
+        mh = (REPO_ROOT / "Components" / "Effects" / "Custom" / "waveod" / "circuits" / "morning.h").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("#define MORNING_S2_NP 1", mh)
+        self.assertIn("#define MORNING_S2_KINDS 0x1", mh)
+
+        detune = (REPO_ROOT / "Components" / "Effects" / "Custom" / "detune_native.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("detune_update_ratio", detune)
+        self.assertIn("s_cos_q", detune)
+        dsp_proj = (REPO_ROOT / "MainDSP" / "Project" / "MainDSP.uvprojx").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("detune_native.c", dsp_proj)
+
+        pw_h = (REPO_ROOT / "Components" / "Effects" / "Custom" / "poly_whammy.h").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertNotIn("syn_buf[", pw_h)
+        pw = (REPO_ROOT / "Components" / "Effects" / "Custom" / "poly_whammy.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("prev_peak_bound", pw)
+        self.assertIn("64.0f / r", pw)
 
 
 if __name__ == "__main__":

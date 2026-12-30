@@ -184,6 +184,7 @@ $(DSP_LD): $(DSP_LD_TMPL) MainDSP/Project/Memory/memory_layout.h
 
 # Compile hot DSP kernels with -O3 (overrides -Os from COMMON_CFLAGS)
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/poly_whammy.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/detune_native.o: COMMON_CFLAGS += -O3
 # barber_pha / phasers / lofi delay / modulators / native misc: -Os to keep FIRMWARE_ROM <= 141 KB
 # (legacy ITCM region bases must stay stock because ADSP_Algor blobs use absolute addresses)
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/barber_pha.o: COMMON_CFLAGS += -Os
@@ -196,10 +197,12 @@ $(DSP_BUILD_DIR)/obj/Components/Effects/cabinet_ir.o: COMMON_CFLAGS += -O2
 $(DSP_BUILD_DIR)/obj/Components/Effects/nam_a2_engine.o: COMMON_CFLAGS += -O3
 $(DSP_BUILD_DIR)/obj/Components/Effects/NativeFX/native_fx_engines.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/modulators_engine.o: COMMON_CFLAGS += -Os
-# waveod drives compile with the default -Os to keep DSP code size in budget
+# waveod drives compile with the default -Os to keep DSP code size in budget.
+# Morning Glory's inlined audio path is -O3; its dk_build is kept -Os via DK_BUILD_ATTR.
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/green_drive.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/treble_boost.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/rodent_dist.o: COMMON_CFLAGS += -Os
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/morning_glory.o: COMMON_CFLAGS += -O3
 # Polytune/YIN tuner engine: keep pitch YIN at -O3, size-friendly -Os for the rest
 $(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/tuner_engine.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/pitch.o: COMMON_CFLAGS += -O3
