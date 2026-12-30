@@ -139,6 +139,13 @@ uint8_t ListBox_index_pre = 0;
 uint32_t Btn4TapTime;
 uint32_t Btn4TapFlag;
 
+/* Map a slot index (0..8) to its actual category for Any-Effect-in-Any-Block.
+ * Values >= 9 are patch volume / tap tempo / off sentinels and pass through. */
+static uint16_t HomeAlgorCat(uint16_t paratype)
+{
+	return (paratype < 9U) ? (uint16_t)GetSlotCategory((uint8_t)paratype) : paratype;
+}
+
 uint16_t FS_Fun = 0xFF;
 uint8_t MIDI_CTRL1;
 uint8_t MIDI_CTRL2;
@@ -634,9 +641,9 @@ void SWIPEADDITEM(uint16_t Paratype, uint16_t Effect, int ID)
 	WM_HWIN hItem;
 	int j;
 	hItem = WM_GetDialogItem(hWinNormalWorking, ID);
-	for (j = 0; j < GetPareNum(Paratype, Effect); j++)
+	for (j = 0; j < GetPareNum(HomeAlgorCat(Paratype), Effect); j++)
 	{
-		SWIPELIST_AddItem(hItem, (char *)GetParaName(Paratype, Effect, j), 36);
+		SWIPELIST_AddItem(hItem, (char *)GetParaName(HomeAlgorCat(Paratype), Effect, j), 36);
 		SWIPELIST_SetTextAlign(hItem, j, GUI_TA_VCENTER | GUI_TA_HCENTER);
 	}
 }
@@ -758,7 +765,7 @@ void KnobTextDisplayShow(WM_HWIN hWin,uint8_t KnobIndex)
 	if (Paratype < 9)
 	{
 		strcpy(str, AlgorithmModule[Paratype]);
-		strcat(str, (char *)GetParaName(Paratype, Effect, ParaNum));
+		strcat(str, (char *)GetParaName(HomeAlgorCat(Paratype), Effect, ParaNum));
 	}
 	else if (Paratype == 12)
 	{
@@ -789,8 +796,8 @@ void DataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 		GetKnobControl(DataIndex, &Paratype, &Effect, &ParaNum);
 		if (Paratype < 9)
 		{
-			MinVal = GetParaMainVal(Paratype, Effect, ParaNum);
-			MaxVal = GetParaMaxVal(Paratype, Effect, ParaNum);
+			MinVal = GetParaMainVal(HomeAlgorCat(Paratype), Effect, ParaNum);
+			MaxVal = GetParaMaxVal(HomeAlgorCat(Paratype), Effect, ParaNum);
 			GetPara(Paratype, Effect, ParaNum, &para);
 		}
 		else if (Paratype == 12)
@@ -1137,12 +1144,12 @@ static void _cbDialog1(WM_MESSAGE * pMsg)
 
 			if (Paratype < 9)
 			{
-				for (j = 0; j < GetPareNum(Paratype, Effect); j++)
+				for (j = 0; j < GetPareNum(HomeAlgorCat(Paratype), Effect); j++)
 				{
-					SWIPELIST_AddItem(hItem, (char *)GetParaName(Paratype, Effect, j), 36);
+					SWIPELIST_AddItem(hItem, (char *)GetParaName(HomeAlgorCat(Paratype), Effect, j), 36);
 					SWIPELIST_SetItemSize(hItem, j, 36);
 				}
-				for (j = 0; j < GetPareNum(Paratype, Effect); j++)
+				for (j = 0; j < GetPareNum(HomeAlgorCat(Paratype), Effect); j++)
 				{
 					SWIPELIST_SetTextAlign(hItem, j, GUI_TA_VCENTER | GUI_TA_HCENTER);
 				}
@@ -1511,9 +1518,9 @@ static void _cbDialog1(WM_MESSAGE * pMsg)
 				{
 					hItem = WM_GetDialogItem(pMsg->hWin, Id);
 					j = SWIPELIST_GetSelItem(hItem);
-					if (j >= GetPareNum(Paratype, Effect))
+					if (j >= GetPareNum(HomeAlgorCat(Paratype), Effect))
 					{
-						j = GetPareNum(Paratype, Effect) - 1;
+						j = GetPareNum(HomeAlgorCat(Paratype), Effect) - 1;
 					}
 					if (Id == ID_SWIPELIST_2)
 					{
@@ -1637,8 +1644,8 @@ static void _cbDialog1(WM_MESSAGE * pMsg)
 		if (Paratype < 9)
 		{
 			GetAlgor(Paratype, &Effect, &OFFON);
-			MinVal = GetParaMainVal(Paratype, Effect, ParaNum);
-			MaxVal = GetParaMaxVal(Paratype, Effect, ParaNum);
+			MinVal = GetParaMainVal(HomeAlgorCat(Paratype), Effect, ParaNum);
+			MaxVal = GetParaMaxVal(HomeAlgorCat(Paratype), Effect, ParaNum);
 			GetPara(Paratype, Effect, ParaNum, &para);
 			if ((MaxVal - MinVal) > 1)
 			{
@@ -1886,12 +1893,12 @@ void NormalWorking1ms(void)
 
 			if (Paratype < 9)
 			{
-				for (j = 0; j < GetPareNum(Paratype, Effect); j++)
+				for (j = 0; j < GetPareNum(HomeAlgorCat(Paratype), Effect); j++)
 				{
-					SWIPELIST_AddItem(hItem, (char *)GetParaName(Paratype, Effect, j), 36);
+					SWIPELIST_AddItem(hItem, (char *)GetParaName(HomeAlgorCat(Paratype), Effect, j), 36);
 					SWIPELIST_SetItemSize(hItem, j, 36);
 				}
-				for (j = 0; j < GetPareNum(Paratype, Effect); j++)
+				for (j = 0; j < GetPareNum(HomeAlgorCat(Paratype), Effect); j++)
 				{
 					SWIPELIST_SetTextAlign(hItem, j, GUI_TA_VCENTER | GUI_TA_HCENTER);
 				}
@@ -2026,6 +2033,19 @@ void NormalWorking1ms(void)
 	for(i = 0;i<3;i++)
 	{
 		GetKnobControl(i, &Paratype, &Effect, &ParaNum);
+		/* Defensive resync: if the target slot's model/category changed (Any-Effect-in-Any-Block),
+		 * drop a stale ParaNum that is out of range for the live model before any UI query. */
+		if (Paratype < 9U)
+		{
+			uint16_t live_effect = 0U;
+			uint16_t live_offon = 0U;
+			GetAlgor(Paratype, &live_effect, &live_offon);
+			if ((Effect != live_effect) || (ParaNum >= GetPareNum(HomeAlgorCat(Paratype), live_effect)))
+			{
+				SetKnobControl(i, (uint8_t)Paratype, live_effect, 0U);
+				GetKnobControl(i, &Paratype, &Effect, &ParaNum);
+			}
+		}
 		if (Paratype != Paratype_pre[i] || Effect != Effect_pre[i] || ParaNum != ParaNum_pre[i]||(BankNum != BankNum_pre)||UiRedrawFlag == 0xff)
 		{
 			KnobTextDisplayShow(hWinNormalWorking,i);
@@ -2053,8 +2073,8 @@ void NormalWorking1ms(void)
 				SetKnobControl(i, Paratype, Effect, 0);
 				GetKnobControl(i, &Paratype, &Effect, &ParaNum);
 			}
-			MinVal = GetParaMainVal(Paratype, Effect, ParaNum);
-			MaxVal = GetParaMaxVal(Paratype, Effect, ParaNum);
+			MinVal = GetParaMainVal(HomeAlgorCat(Paratype), Effect, ParaNum);
+			MaxVal = GetParaMaxVal(HomeAlgorCat(Paratype), Effect, ParaNum);
 			GetPara(Paratype, Effect, ParaNum, &para);
 
 			if (para != Para_pre[i])
@@ -2077,7 +2097,7 @@ void NormalWorking1ms(void)
 				hItem = WM_GetDialogItem(hWinNormalWorking, ID_PROGBAR_0+i);
 				PROGBAR_SetMinMax(hItem, MinVal, MaxVal); 
 				PROGBAR_SetValue(hItem, para);
-				PROGBAR_SetText(hItem, (char *)GetParaValDisplay(Paratype, Effect, ParaNum, para));
+				PROGBAR_SetText(hItem, (char *)GetParaValDisplay(HomeAlgorCat(Paratype), Effect, ParaNum, para));
 				Para_pre[i] = para;
 				ParaChange_cnt[i] = 0;
 			}

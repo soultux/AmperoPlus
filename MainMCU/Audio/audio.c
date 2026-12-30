@@ -308,6 +308,17 @@ static void DefaultPresetPara(PresetPara_t * PresetPara)
 	PresetPara->FileNum = 0;
 }
 
+/* Category of a slot according to the candidate ext-slot map being loaded
+ * (s_cur_ext_slots is only updated after PresetParaCheck). */
+static uint8_t PresetCheckCategory(const PresetExtSlots_t *extSlots, uint16_t slot)
+{
+	if ((slot < EXT_SLOTS_COUNT) && extSlots && (extSlots->slot[slot].category < EXT_CAT_COUNT))
+	{
+		return extSlots->slot[slot].category;
+	}
+	return (uint8_t)slot;
+}
+
 static void PresetParaCheck(PresetPara_t * PresetPara, const PresetExtSlots_t *extSlots)
 {
 	uint32_t flag = 0;
@@ -411,8 +422,8 @@ static void PresetParaCheck(PresetPara_t * PresetPara, const PresetExtSlots_t *e
 				PresetPara->EXPTargetAlgorEffect[0][i] = \
 					PresetPara->LoadAlgorNum[PresetPara->EXPTargetAlgorMode[0][i]];
 
-			if(PresetPara->EXPTargetAlgorEffectParaNum[0][i]>\
-			   GetPareNum(PresetPara->EXPTargetAlgorMode[0][i],\
+			if(PresetPara->EXPTargetAlgorEffectParaNum[0][i]>=\
+			   GetPareNum(PresetCheckCategory(extSlots, PresetPara->EXPTargetAlgorMode[0][i]),\
 						   PresetPara->EXPTargetAlgorEffect[0][i]))
 				PresetPara->EXPTargetAlgorEffectParaNum[0][i] = 0;
 		}
@@ -430,8 +441,8 @@ static void PresetParaCheck(PresetPara_t * PresetPara, const PresetExtSlots_t *e
 				PresetPara->EXPTargetAlgorEffect[1][i] = \
 					PresetPara->LoadAlgorNum[PresetPara->EXPTargetAlgorMode[1][i]];
 
-			if(PresetPara->EXPTargetAlgorEffectParaNum[1][i]>\
-			   GetPareNum(PresetPara->EXPTargetAlgorMode[1][i],\
+			if(PresetPara->EXPTargetAlgorEffectParaNum[1][i]>=\
+			   GetPareNum(PresetCheckCategory(extSlots, PresetPara->EXPTargetAlgorMode[1][i]),\
 						   PresetPara->EXPTargetAlgorEffect[1][i]))
 				PresetPara->EXPTargetAlgorEffectParaNum[1][i] = 0;
 		}
@@ -500,48 +511,48 @@ static void PresetParaCheck(PresetPara_t * PresetPara, const PresetExtSlots_t *e
 	if(PresetPara->QuickAccessKnobTargetMode[0]>13)
 		if(PresetPara->QuickAccessKnobTargetMode[0]!=0xff)
 		PresetPara->QuickAccessKnobTargetMode[0]= 0x00FF;
-	if(PresetPara->QuickAccessKnobTargetMode[0]<8)
+	if(PresetPara->QuickAccessKnobTargetMode[0]<EXT_SLOTS_COUNT)
 	{
+		uint8_t qcat0 = PresetCheckCategory(extSlots, PresetPara->QuickAccessKnobTargetMode[0]);
 		if(PresetPara->QuickAccessKnobTargetEffect[0]!=\
 		   PresetPara->LoadAlgorNum[PresetPara->QuickAccessKnobTargetMode[0]])
 			PresetPara->QuickAccessKnobTargetEffect[0]= \
 				PresetPara->LoadAlgorNum[PresetPara->QuickAccessKnobTargetMode[0]];
 
-		if(PresetPara->QuickAccessKnobTargetAlgorParaNum[0]>\
-		   GetPareNum(PresetPara->QuickAccessKnobTargetMode[0],\
-					  PresetPara->QuickAccessKnobTargetEffect[0]))
+		if(PresetPara->QuickAccessKnobTargetAlgorParaNum[0]>=\
+		   GetPareNum(qcat0, PresetPara->QuickAccessKnobTargetEffect[0]))
 			PresetPara->QuickAccessKnobTargetAlgorParaNum[0]= 0;
 	}
 
 	if(PresetPara->QuickAccessKnobTargetMode[1]>13)
 		if(PresetPara->QuickAccessKnobTargetMode[1]!=0xff)
 		PresetPara->QuickAccessKnobTargetMode[1]= 0x00FF;
-	if(PresetPara->QuickAccessKnobTargetMode[1]<8)
+	if(PresetPara->QuickAccessKnobTargetMode[1]<EXT_SLOTS_COUNT)
 	{
+		uint8_t qcat1 = PresetCheckCategory(extSlots, PresetPara->QuickAccessKnobTargetMode[1]);
 		if(PresetPara->QuickAccessKnobTargetEffect[1]!=\
 		   PresetPara->LoadAlgorNum[PresetPara->QuickAccessKnobTargetMode[1]])
 			PresetPara->QuickAccessKnobTargetEffect[1]= \
 				PresetPara->LoadAlgorNum[PresetPara->QuickAccessKnobTargetMode[1]];
 
-		if(PresetPara->QuickAccessKnobTargetAlgorParaNum[1]>\
-		   GetPareNum(PresetPara->QuickAccessKnobTargetMode[1],\
-					  PresetPara->QuickAccessKnobTargetEffect[1]))
+		if(PresetPara->QuickAccessKnobTargetAlgorParaNum[1]>=\
+		   GetPareNum(qcat1, PresetPara->QuickAccessKnobTargetEffect[1]))
 			 PresetPara->QuickAccessKnobTargetAlgorParaNum[1]= 0;
 	}
 
 	if(PresetPara->QuickAccessKnobTargetMode[2]>13)
 		if(PresetPara->QuickAccessKnobTargetMode[2]!=0xff)
 		PresetPara->QuickAccessKnobTargetMode[2]= 0x00FF;
-	if(PresetPara->QuickAccessKnobTargetMode[2]<8)
+	if(PresetPara->QuickAccessKnobTargetMode[2]<EXT_SLOTS_COUNT)
 	{
+		uint8_t qcat2 = PresetCheckCategory(extSlots, PresetPara->QuickAccessKnobTargetMode[2]);
 		if(PresetPara->QuickAccessKnobTargetEffect[2]!=\
 		   PresetPara->LoadAlgorNum[PresetPara->QuickAccessKnobTargetMode[2]])
 			PresetPara->QuickAccessKnobTargetEffect[2]= 
 				PresetPara->LoadAlgorNum[PresetPara->QuickAccessKnobTargetMode[2]];
 
-		if(PresetPara->QuickAccessKnobTargetAlgorParaNum[2]>\
-		   GetPareNum(PresetPara->QuickAccessKnobTargetMode[2],\
-					  PresetPara->QuickAccessKnobTargetEffect[2]))
+		if(PresetPara->QuickAccessKnobTargetAlgorParaNum[2]>=\
+		   GetPareNum(qcat2, PresetPara->QuickAccessKnobTargetEffect[2]))
 			 PresetPara->QuickAccessKnobTargetAlgorParaNum[2]= 0;
 	}
 
@@ -1665,6 +1676,15 @@ uint8_t GetSlotCategory(uint8_t slot_idx)
 	return s_cur_ext_slots.slot[slot_idx].category;
 }
 
+uint8_t GetAlgorCategory(uint16_t slot_or_category)
+{
+	if (slot_or_category < EXT_SLOTS_COUNT)
+	{
+		return GetSlotCategory((uint8_t)slot_or_category);
+	}
+	return (uint8_t)slot_or_category;
+}
+
 const PresetExtSlots_t *GetCurrentExtSlots(void)
 {
 	return &s_cur_ext_slots;
@@ -2393,9 +2413,10 @@ void SetKnobControl(uint8_t Knob,
 #line 1837
 	if((Paratype>=0) && (Paratype <= 11))
 	{
+		uint16_t cat = (Paratype < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)Paratype) : Paratype;
 #line 2700
-		_assert_(Effect < AudioAlgorCun[Paratype]);
-		_assert_(ParaNum <= GetPareNum(Paratype, Effect));
+		_assert_(Effect < AudioAlgorCun[cat]);
+		_assert_(ParaNum <= GetPareNum(cat, Effect));
 #line 1843
 	}
 	else
@@ -3855,10 +3876,11 @@ void SetEXPControlAlgorTarget(uint16_t EXP_Num,
 		}
 		else
 		{
+			uint16_t cat = (Paratype[i] < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)Paratype[i]) : Paratype[i];
 #line 5014
 			_assert_(Paratype[i] < MAX_ALGOR_NUM);
-			_assert_(Effect[i] < AudioAlgorCun[Paratype[i]]);
-			_assert_(ParaNum[i] <= GetPareNum(Paratype[i], Effect[i]));
+			_assert_(Effect[i] < AudioAlgorCun[cat]);
+			_assert_(ParaNum[i] <= GetPareNum(cat, Effect[i]));
 #line 3155
 		}
 	}
@@ -3888,10 +3910,11 @@ void set_pedal_algo_target(uint16_t which_pedal,
 
 	if(algo_type_index != 0xFF)
 	{
+		uint16_t cat = (algo_type_index < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)algo_type_index) : algo_type_index;
 #line 5043
 		_assert_(algo_type_index < MAX_ALGOR_NUM);
-		_assert_(algo_index < AudioAlgorCun[algo_type_index]);
-		_assert_(para_index <= GetPareNum(algo_type_index, algo_index));
+		_assert_(algo_index < AudioAlgorCun[cat]);
+		_assert_(para_index <= GetPareNum(cat, algo_index));
 #line 3188
 	}
 

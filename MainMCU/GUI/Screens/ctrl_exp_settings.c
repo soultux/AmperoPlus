@@ -242,7 +242,7 @@ static void CurSettingListDisplay(WM_HWIN hWin,int ID)
 		{
 			GetAlgor(Konb_Paratype, &Konb_Effect, &OFFON);
 			strcat(str, AlgorithmModule1[Konb_Paratype]);
-			strcat(str, (char *)GetParaName(Konb_Paratype, Konb_Effect, Konb_ParaNum));
+			strcat(str, (char *)GetParaName(GetAlgorCategory(Konb_Paratype), Konb_Effect, Konb_ParaNum));
 		}
 		else if (Konb_Paratype == 12)
 		{
@@ -281,7 +281,7 @@ static void CurSettingListDisplay(WM_HWIN hWin,int ID)
 				GetAlgor(EXP_Paratype[j], EXP_Effect, &OFFON);
 				strcat(str, AlgorithmModule1[EXP_Paratype[j]]);
 				strcat(str, " ");
-				strcat(str, (char *)GetParaName(EXP_Paratype[j], EXP_Effect[j], EXP_ParaNum[j]));
+				strcat(str, (char *)GetParaName(GetAlgorCategory(EXP_Paratype[j]), EXP_Effect[j], EXP_ParaNum[j]));
 				strcat(str, "; ");
 			}
 		}
@@ -764,7 +764,7 @@ void CtrlExpDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
                     if(Konb_Paratype<9)
                     {
                         GetAlgor(Konb_Paratype, &Konb_Effect, &OFFON);
-                        ParaNum = GetPareNum(Konb_Paratype, Konb_Effect);
+                        ParaNum = GetPareNum(GetAlgorCategory(Konb_Paratype), Konb_Effect);
                         if(Flag == 1)
                         {
                             if(Konb_ParaNum > 0)
@@ -864,9 +864,9 @@ void CtrlExpDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 						EXP_Paratype[CtrlExpFocusPage] = exp_target_data - 1;
 
 						GetAlgor(EXP_Paratype[CtrlExpFocusPage], &EXP_Effect[CtrlExpFocusPage], &OFFON);
-						if (EXP_ParaNum[CtrlExpFocusPage] >= GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]))
+						if (EXP_ParaNum[CtrlExpFocusPage] >= GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]))
 						{
-							EXP_ParaNum[CtrlExpFocusPage] = GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]) - 1;
+							EXP_ParaNum[CtrlExpFocusPage] = GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]) - 1;
 						}
 					}
 					set_pedal_algo_target(1, CtrlExpFocusPage, EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
@@ -877,8 +877,8 @@ void CtrlExpDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 
 					if (EXP_Paratype[CtrlExpFocusPage] != EXP_Paratype_none)
 					{
-						Paramax = GetParaMaxVal(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
-						Paramin = GetParaMainVal(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
+						Paramax = GetParaMaxVal(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
+						Paramin = GetParaMainVal(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
 						if ((Paramax - Paramin) > 50)
 						{
 							data_step = 1;
@@ -920,8 +920,8 @@ void CtrlExpDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 
 					if (EXP_Paratype[CtrlExpFocusPage] != EXP_Paratype_none)
 					{
-						Paramax = GetParaMaxVal(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
-						Paramin = GetParaMainVal(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
+						Paramax = GetParaMaxVal(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
+						Paramin = GetParaMainVal(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
 						if ((Paramax - Paramin) > 50)
 						{
 							data_step = 1;
@@ -962,7 +962,7 @@ void CtrlExpDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 					if (EXP_Paratype[CtrlExpFocusPage] <= EXP_Paratype_max_algor)
 					{
 						GetAlgor(EXP_Paratype[CtrlExpFocusPage], &EXP_Effect[CtrlExpFocusPage], &OFFON);
-						ParaNum = GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]);
+						ParaNum = GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]);
 						if (Flag == 1)
 						{
 							if (EXP_ParaNum[CtrlExpFocusPage] > 0)
@@ -1422,7 +1422,7 @@ static void _cbDialog(WM_MESSAGE * pMsg) {
 								if(Konb_Paratype<9)
 								{
 									GetAlgor(Konb_Paratype, &Konb_Effect, &OFFON);
-									ParaNum = GetPareNum(Konb_Paratype, Konb_Effect);
+									ParaNum = GetPareNum(GetAlgorCategory(Konb_Paratype), Konb_Effect);
 									knobdata = pMsg->Data.v*(ParaNum-1)/100;
 									SetKnobControl(LIST2SelIndex, Konb_Paratype, Konb_Effect, knobdata);
 								}						
@@ -1495,9 +1495,9 @@ static void _cbDialog(WM_MESSAGE * pMsg) {
 								if (EXP_Paratype[CtrlExpFocusPage] <= EXP_Paratype_max_algor)
 								{
 									GetAlgor(EXP_Paratype[CtrlExpFocusPage], &EXP_Effect[CtrlExpFocusPage], &OFFON);
-									if (EXP_ParaNum[CtrlExpFocusPage] >= GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]))
+									if (EXP_ParaNum[CtrlExpFocusPage] >= GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]))
 									{
-										EXP_ParaNum[CtrlExpFocusPage] = GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]) - 1;
+										EXP_ParaNum[CtrlExpFocusPage] = GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]) - 1;
 									}
 								}
 								set_pedal_algo_target(1, CtrlExpFocusPage, EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
@@ -1531,7 +1531,7 @@ static void _cbDialog(WM_MESSAGE * pMsg) {
 								if (EXP_Paratype[CtrlExpFocusPage] <= EXP_Paratype_max_algor)
 								{
 									GetAlgor(EXP_Paratype[CtrlExpFocusPage], &EXP_Effect[CtrlExpFocusPage], &OFFON);
-									ParaNum = GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]);
+									ParaNum = GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]);
 									EXP_ParaNum[CtrlExpFocusPage] = pMsg->Data.v * (ParaNum - 1) / 100;
 									set_pedal_algo_target(1, CtrlExpFocusPage, EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]);
 								}
@@ -1935,7 +1935,7 @@ void CTRL_EXP_Set1ms(void)
 
 				if (Konb_Paratype<9 )
 				{
-					PROGBAR_SetText(hItem, (char *)GetAlgorName(Konb_Paratype, Konb_Effect));	
+					PROGBAR_SetText(hItem, (char *)GetAlgorName(GetAlgorCategory(Konb_Paratype), Konb_Effect));	
 					if(OFFON == 1)
 					{
 						PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
@@ -1955,10 +1955,10 @@ void CTRL_EXP_Set1ms(void)
 				hItem = WM_GetDialogItem(hWin_Set, ID_PROGBAR_Para2);	
 				if (Konb_Paratype < 9)
 				{
-					ParaNum = GetPareNum(Konb_Paratype, Konb_Effect);
+					ParaNum = GetPareNum(GetAlgorCategory(Konb_Paratype), Konb_Effect);
 					PROGBAR_SetMinMax(hItem, 0, ParaNum-1);
 					PROGBAR_SetValue(hItem, Konb_ParaNum);
-					PROGBAR_SetText(hItem, (char *)GetParaName(Konb_Paratype, Konb_Effect, Konb_ParaNum));
+					PROGBAR_SetText(hItem, (char *)GetParaName(GetAlgorCategory(Konb_Paratype), Konb_Effect, Konb_ParaNum));
 				}
 				else if ((Konb_Paratype == 12)||(Konb_Paratype == 13)||(Konb_Paratype == 0x00ff))
 				{
@@ -2106,13 +2106,13 @@ void CTRL_EXP_Set1ms(void)
 						PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_DARK));
 					}
 					PROGBAR_SetMinMax(hItem, 0, 1);
-					PROGBAR_SetText(hItem, (char *)GetAlgorName(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]));
+					PROGBAR_SetText(hItem, (char *)GetAlgorName(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]));
 					PROGBAR_SetValue(hItem, 0);
 
 					hItem = WM_GetDialogItem(hWin_Set, ID_PROGBAR_Para2);
-					ParaNum = GetPareNum(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage]);
+					ParaNum = GetPareNum(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage]);
 					PROGBAR_SetMinMax(hItem, 0, ParaNum - 1);
-					PROGBAR_SetText(hItem, (char *)GetParaName(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]));
+					PROGBAR_SetText(hItem, (char *)GetParaName(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], EXP_ParaNum[CtrlExpFocusPage]));
 					PROGBAR_SetValue(hItem, EXP_ParaNum[CtrlExpFocusPage]);
 				}
 				else if (EXP_Paratype[CtrlExpFocusPage] == EXP_Paratype_none)
@@ -2207,17 +2207,17 @@ void CTRL_EXP_Set1ms(void)
 
 				if (EXP_Paratype[CtrlExpFocusPage] <= EXP_Paratype_max_algor)
 				{
-					para_max = GetParaMaxVal(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage]);
-					para_min = GetParaMainVal(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage]);
+					para_max = GetParaMaxVal(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage]);
+					para_min = GetParaMainVal(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage]);
 					para_data = (para_max - para_min)*Min[CtrlExpFocusPage]/100 + para_min;
-					Display = GetParaValDisplay(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage], para_data);
+					Display = GetParaValDisplay(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage], para_data);
 					hItem = WM_GetDialogItem(hWin_Set, ID_PROGBAR_Para0);
 					PROGBAR_SetMinMax(hItem, para_min, para_max);
 					PROGBAR_SetValue(hItem, para_data);	
 					PROGBAR_SetText(hItem, (const char*)Display);					
 
 					para_data = (para_max - para_min)*Max[CtrlExpFocusPage]/100 + para_min;
-					Display = GetParaValDisplay(EXP_Paratype[CtrlExpFocusPage], EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage], para_data);							
+					Display = GetParaValDisplay(GetAlgorCategory(EXP_Paratype[CtrlExpFocusPage]), EXP_Effect[CtrlExpFocusPage], (uint8_t)EXP_ParaNum[CtrlExpFocusPage], para_data);							
 					hItem = WM_GetDialogItem(hWin_Set, ID_PROGBAR_Para1);
 					PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));				
 					PROGBAR_SetMinMax(hItem, para_min, para_max);

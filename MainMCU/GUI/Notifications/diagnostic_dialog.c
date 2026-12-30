@@ -97,13 +97,14 @@ void hintProcess(uint8_t *Flag)
 		{
 			for(int i=0;i<(DRUM_ALGOR_NUM);i++)
 			{
+				uint8_t dcat = GetSlotCategory((uint8_t)i);
 				sprintf((char *)strText,"%s: %s, %s, ",ModeName[i],
-													GetAlgorName(i, HardwareParamter.PresetPara.LoadAlgorNum[i]), 
+													GetAlgorName(dcat, HardwareParamter.PresetPara.LoadAlgorNum[i]), 
 													(HardwareParamter.PresetPara.AlgorOFFON[i] == 1)?"ON":"OFF");
 				int len = strlen((char *)strText);
-				for(int j=0;j<(GetPareNum(i, HardwareParamter.PresetPara.LoadAlgorNum[i]));j++)
+				for(int j=0;j<(GetPareNum(dcat, HardwareParamter.PresetPara.LoadAlgorNum[i]));j++)
 				{
-					const uint8_t * paraStr = GetParaValDisplay(i, 
+					const uint8_t * paraStr = GetParaValDisplay(dcat, 
 															  HardwareParamter.PresetPara.LoadAlgorNum[i], 
 															  j, 
 															  HardwareParamter.PresetPara.AlgorPresetPara[i][j]);

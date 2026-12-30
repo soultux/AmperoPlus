@@ -107,8 +107,11 @@ void EXPProcess(uint16_t AD_Val, uint16_t EXP_Num)
 			{
 				ParaVol = CurveProcess(AD_Val, 0, 255, Curve[i]);
 
-				paraMin = GetParaMainVal(Paratype[i], Effect[i], ParaNum[i]);
-				ValMax = paraMax = GetParaMaxVal(Paratype[i], Effect[i], ParaNum[i]);
+				{
+					uint16_t ecat = GetAlgorCategory(Paratype[i]);
+					paraMin = GetParaMainVal(ecat, Effect[i], ParaNum[i]);
+					ValMax = paraMax = GetParaMaxVal(ecat, Effect[i], ParaNum[i]);
+				}
 
 				paraMin = ((Min[i]*paraMax)/100);
 				paraMax = ((Max[i]*paraMax)/100);

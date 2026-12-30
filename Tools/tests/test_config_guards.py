@@ -48,6 +48,24 @@ class TestConfigGuards(unittest.TestCase):
         # Compile-time guard typedef must be present in the header
         self.assertIn("global_para_ctrl_eq_overlap_guard", text)
 
+    def test_no_unresolved_slot_as_category_calls(self):
+        """Any-Effect-in-Any-Block: slot index != category. Parameter-query helpers
+        take a category, so callers must resolve slot -> category first
+        (GetAlgorCategory / HomeAlgorCat / GetSlotCategory / PresetCheckCategory)."""
+        fn = r"(?:GetPareNum|GetParaName|GetParaMaxVal|GetParaMainVal|GetParaValDisplay|GetAlgorName)"
+        raw = r"(?:Paratype|Konb_Paratype|EXP_Paratype|PresetPara->QuickAccessKnobTargetMode\[[0-2]\]|PresetPara->EXPTargetAlgorMode\[[01]\]\[i\])"
+        pat = re.compile(fn + r"\(\s*" + raw)
+        offenders = []
+        mcu = REPO_ROOT / "MainMCU"
+        for path in sorted(mcu.rglob("*.c")):
+            for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                stripped = line.lstrip()
+                if stripped.startswith("//") or stripped.startswith("*"):
+                    continue
+                if pat.search(line):
+                    offenders.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {line.strip()}")
+        self.assertEqual([], offenders, "unresolved slot-as-category query calls:\n" + "\n".join(offenders))
+
     def test_global_eq_min_default_max_tables_are_consistent(self):
         text = GLOBAL_EQ_PARAMS_C.read_text(encoding="utf-8", errors="replace")
 

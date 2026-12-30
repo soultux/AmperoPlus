@@ -289,6 +289,9 @@ void SnapshotSyncLiveToActive(void);
 
 /* Any Effect in Any Block (Plan 5) generic slot routing & resource gating */
 uint8_t GetSlotCategory(uint8_t slot_idx);
+/* Resolve a slot index (0..8) to its actual effect category (Any-Effect-in-Any-Block).
+ * Values >= EXT_SLOTS_COUNT are already categories/special control ids and pass through. */
+uint8_t GetAlgorCategory(uint16_t slot_or_category);
 uint8_t SetSlotCategory(uint8_t slot_idx, uint8_t new_category, uint16_t preferred_effect_id);
 uint8_t SlotHasLegacyConflict(uint8_t slot_idx, uint8_t category, uint16_t effect_id);
 uint16_t GetEstimatedDspCpuPct(void);
