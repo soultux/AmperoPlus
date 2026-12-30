@@ -145,6 +145,51 @@ static int test_ext_slots_model_and_conflicts(void) {
         return 13;
     }
 
+    /* NAM A2 owns the single AMP arena/engine: no other AMP-category slot may coexist */
+    ExtSlotsInitDefault(&ext, default_ids);
+    ext.slot[2].category = EXT_CAT_AMP;
+    ext.slot[2].effect_id = AMP_NATIVE_NAM_A2_BASE;
+    ExtSlotsRefreshFlagsAndCrc(&ext);
+    if (ExtSlotsHasLegacyConflict(&ext, 2U, EXT_CAT_AMP, AMP_NATIVE_NAM_A2_BASE)) {
+        fprintf(stderr, "NAM replacing the same AMP slot must not conflict\n");
+        return 14;
+    }
+    if (!ExtSlotsHasLegacyConflict(&ext, 0U, EXT_CAT_AMP, 10U)) {
+        fprintf(stderr, "legacy AMP in another slot must conflict with NAM A2\n");
+        return 15;
+    }
+    if (!ExtSlotsHasLegacyConflict(&ext, 0U, EXT_CAT_AMP, AMP_NATIVE_NAM_A2_BASE)) {
+        fprintf(stderr, "second NAM A2 (same id) must conflict with existing NAM A2\n");
+        return 16;
+    }
+    /* Stored map with NAM A2 + legacy AMP in another slot must be rejected as invalid */
+    ext.slot[0].category = EXT_CAT_AMP;
+    ext.slot[0].effect_id = 10U;
+    ExtSlotsRefreshFlagsAndCrc(&ext);
+    if (ExtSlotsIsValid(&ext)) {
+        fprintf(stderr, "NAM A2 + legacy AMP layout must be invalid\n");
+        return 17;
+    }
+    /* Stored map with two NAM A2 slots must also be invalid */
+    ext.slot[0].effect_id = AMP_NATIVE_NAM_A2_BASE;
+    ExtSlotsRefreshFlagsAndCrc(&ext);
+    if (ExtSlotsIsValid(&ext)) {
+        fprintf(stderr, "two NAM A2 slots layout must be invalid\n");
+        return 18;
+    }
+    /* Legacy AMP first, NAM A2 in another slot: placing NAM must conflict too */
+    ExtSlotsInitDefault(&ext, default_ids);
+    ext.slot[2].category = EXT_CAT_AMP;
+    ext.slot[2].effect_id = 10U; /* legacy AMP already in the slot-2 position */
+    ExtSlotsRefreshFlagsAndCrc(&ext);
+    ext.slot[0].category = EXT_CAT_AMP;
+    ext.slot[0].effect_id = 0U; /* slot 0 repurposed as AMP category */
+    ExtSlotsRefreshFlagsAndCrc(&ext);
+    if (!ExtSlotsHasLegacyConflict(&ext, 0U, EXT_CAT_AMP, AMP_NATIVE_NAM_A2_BASE)) {
+        fprintf(stderr, "NAM A2 must conflict with legacy AMP in another slot\n");
+        return 19;
+    }
+
     return 0;
 }
 

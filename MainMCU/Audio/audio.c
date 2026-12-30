@@ -1284,6 +1284,8 @@ __attribute__((section("LOOP_MEMORY_SDRAM"), aligned(4)))
 static PresetExtSlots_t s_cur_ext_slots;
 static uint8_t s_ext_slots_initialized = 0U;
 
+static void snapshot_resync_slot_params(uint8_t slot_idx);
+
 void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 {
 	uint16_t cat = (AlgorType < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)AlgorType) : AlgorType;
@@ -1339,6 +1341,12 @@ void SetAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 
 	HardwareParamter.PresetPara.LoadAlgorNum[AlgorType] = Algor;
 	HardwareParamter.PresetPara.AlgorOFFON[AlgorType] = OFFON;
+	if (OldLoadAlgor != Algor)
+	{
+		/* Model changed on this slot: stale snapshot params from the old model must not
+		 * be recalled later against the new model (clamp/resync all 4 snapshot slots). */
+		snapshot_resync_slot_params((uint8_t)AlgorType);
+	}
 	if (AlgorType < EXT_SLOTS_COUNT)
 	{
 		s_cur_ext_slots.slot[AlgorType].effect_id = Algor;
@@ -1686,6 +1694,36 @@ uint8_t SetSlotCategory(uint8_t slot_idx, uint8_t new_category, uint16_t preferr
 	return 1U;
 }
 
+/* Champs Lab 007: after a model/category change on `slot_idx`, copy the new model's
+ * live parameter values into that slot of all 4 snapshots so a later recall can never
+ * send the previous model's raw parameter values to the new model. */
+static void snapshot_resync_slot_params(uint8_t slot_idx)
+{
+	uint8_t i, p;
+	uint8_t cat;
+	uint16_t count;
+	if (!s_snapshots_initialized || (slot_idx >= SNAPSHOT_BLOCKS))
+	{
+		return;
+	}
+	cat = GetSlotCategory(slot_idx);
+	count = GetPareNum(cat, HardwareParamter.PresetPara.LoadAlgorNum[slot_idx]);
+	if (count > SNAPSHOT_PARAMS_PER_BLOCK)
+	{
+		count = SNAPSHOT_PARAMS_PER_BLOCK;
+	}
+	for (i = 0U; i < SNAPSHOT_COUNT; i++)
+	{
+		SnapshotSlot_t *sl = &s_cur_snapshots.snap[i];
+		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
+		{
+			sl->param_val[slot_idx][p] = (p < count)
+				? HardwareParamter.PresetPara.AlgorPresetPara[slot_idx][p] : 0U;
+		}
+		sl->crc16 = SnapshotComputeCrc16(sl);
+	}
+}
+
 static void snapshot_capture_live(SnapshotSlot_t *dst, uint8_t idx)
 {
 	uint8_t off_on[SNAPSHOT_BLOCKS];
@@ -1778,6 +1816,8 @@ void RecallSnapshot(uint8_t snap_idx)
 	uint16_t delta_count;
 	uint16_t i;
 	uint8_t b;
+	uint8_t p;
+	SnapshotSlot_t tgt_safe;
 	const SnapshotSlot_t *cur_slot;
 	const SnapshotSlot_t *tgt_slot;
 
@@ -1795,14 +1835,33 @@ void RecallSnapshot(uint8_t snap_idx)
 	cur_slot = &s_cur_snapshots.snap[s_active_snap];
 	tgt_slot = &s_cur_snapshots.snap[snap_idx];
 
-	/* 2. Build minimal parameter delta list (skipping CAB param 0) and convert to DSP units */
+	/* 2. Build minimal parameter delta list (skipping CAB param 0) and convert to DSP units.
+	 * Defensive sanitize: clamp target values to the current model's valid range/count
+	 * (in case a stored snapshot predates a model change). */
+	tgt_safe = *tgt_slot;
 	for (b = 0U; b < SNAPSHOT_BLOCKS; b++)
 	{
 		uint8_t cat = GetSlotCategory(b);
-		uint16_t cnt = GetPareNum(cat, HardwareParamter.PresetPara.LoadAlgorNum[b]);
+		uint16_t model = HardwareParamter.PresetPara.LoadAlgorNum[b];
+		uint16_t cnt = GetPareNum(cat, model);
 		param_counts[b] = (cnt > SNAPSHOT_PARAMS_PER_BLOCK) ? SNAPSHOT_PARAMS_PER_BLOCK : (uint8_t)cnt;
+		for (p = 0U; p < SNAPSHOT_PARAMS_PER_BLOCK; p++)
+		{
+			if (p >= param_counts[b])
+			{
+				tgt_safe.param_val[b][p] = 0U;
+			}
+			else
+			{
+				uint16_t mx = (uint16_t)GetParaMaxVal(cat, model, p);
+				if (tgt_safe.param_val[b][p] > mx)
+				{
+					tgt_safe.param_val[b][p] = mx;
+				}
+			}
+		}
 	}
-	delta_count = SnapshotBuildDeltas(cur_slot->param_val, tgt_slot->param_val,
+	delta_count = SnapshotBuildDeltas(cur_slot->param_val, tgt_safe.param_val,
 	                                  param_counts, raw_deltas, SNAPSHOT_MAX_DELTAS);
 	for (i = 0U; i < delta_count; i++)
 	{
@@ -1820,13 +1879,13 @@ void RecallSnapshot(uint8_t snap_idx)
 
 	/* 3. Atomic zero-dropout commit on MainDSP (no AlgorBinCopy / no gradual_check mute!) */
 	if (ADSP_ApplySnapshot(snap_idx,
-	                       tgt_slot->bypass_mask,
-	                       tgt_slot->patch_vol,
-	                       tgt_slot->tap_tempo_ms,
+	                       tgt_safe.bypass_mask,
+	                       tgt_safe.patch_vol,
+	                       tgt_safe.tap_tempo_ms,
 	                       dsp_deltas,
 	                       delta_count))
 	{
-		snapshot_apply_to_live_preset(tgt_slot);
+		snapshot_apply_to_live_preset(&tgt_safe);
 		s_active_snap = snap_idx;
 		SetWarningFlag();
 	}
@@ -1918,6 +1977,12 @@ void AlgorOFFON(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 
 	HardwareParamter.PresetPara.LoadAlgorNum[AlgorType] = Algor;
 	HardwareParamter.PresetPara.AlgorOFFON[AlgorType] = OFFON;
+	if (OldLoadAlgor != Algor)
+	{
+		/* Model changed on this slot: stale snapshot params from the old model must not
+		 * be recalled later against the new model (clamp/resync all 4 snapshot slots). */
+		snapshot_resync_slot_params((uint8_t)AlgorType);
+	}
 	if (AlgorType < EXT_SLOTS_COUNT)
 	{
 		s_cur_ext_slots.slot[AlgorType].effect_id = Algor;

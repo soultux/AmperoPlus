@@ -315,6 +315,8 @@ void algorithm_list_load(void)
     uint8_t nam_a2_active = 0U;
     uint8_t slot_changed[ALGOR_MODULE_NUM];
     uint8_t slot_is_native[ALGOR_MODULE_NUM];
+    uint8_t slot_drop[ALGOR_MODULE_NUM];
+    uint8_t amp_slot_seen = 0U;
     const EffectVTable_t *slot_vt[ALGOR_MODULE_NUM];
     int i;
 
@@ -350,6 +352,33 @@ void algorithm_list_load(void)
             algorithm_list[i].param_val[j] = algorithm_list[i].tmp_param_val[j];
         }
 
+        slot_drop[i] = 0U;
+        if (cat == EXT_CAT_AMP)
+        {
+            if (amp_slot_seen)
+            {
+                /* Defensive guard: only one AMP-category slot is allowed (NAM A2 owns
+                 * the fixed AMP arena/engine; legacy AMP blobs share the same memory). */
+                slot_drop[i] = 1U;
+            }
+            else
+            {
+                amp_slot_seen = 1U;
+            }
+        }
+        if (slot_drop[i])
+        {
+            slot_vt[i] = NULL;
+            slot_is_native[i] = 0U;
+            algorithm_list[i].is_native = 0U;
+            algorithm_list[i].native_vtable = NULL;
+            algorithm_list[i].fun_init = NULL;
+            algorithm_list[i].fun_process = NULL;
+            algorithm_list[i].fun_init_addr = 0U;
+            algorithm_list[i].fun_process_addr = 0U;
+            continue;
+        }
+
         slot_vt[i] = NativeFxLookup(cat, alg);
         slot_is_native[i] = (slot_vt[i] != NULL) ? 1U : 0U;
 
@@ -370,6 +399,7 @@ void algorithm_list_load(void)
             else
             {
                 /* Defensive guard: never load two legacy blobs into the same fixed address! */
+                slot_drop[i] = 1U;
                 slot_vt[i] = NULL;
                 slot_is_native[i] = 0U;
                 algorithm_list[i].is_native = 0U;
@@ -402,6 +432,11 @@ void algorithm_list_load(void)
         {
             uint8_t cat = algorithm_list[i].slot_category;
             uint16_t alg = algorithm_list[i].algor;
+
+            if (slot_drop[i])
+            {
+                continue;
+            }
 
             if (slot_is_native[i] && slot_vt[i])
             {
