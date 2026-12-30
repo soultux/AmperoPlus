@@ -9,8 +9,81 @@
 #include "effect_parameter_defaults.h"
 #include "st7701_panel.h"
 #include "looper_screen.h"
+#include "FlashDataProcess.h"
+#include "champs_settings.h"
 
 StructAudio_t StructAudio;
+
+/* ------------------------------------------------------------------------- */
+/* Champs Lab 007: persistent Champs settings (tap tempo mode / global tempo) */
+/* ------------------------------------------------------------------------- */
+static ChampsSettings_t s_champs_settings;
+static uint8_t s_champs_settings_loaded = 0U;
+
+static void ChampsSettingsLoad(void)
+{
+	if (s_champs_settings_loaded != 0U)
+	{
+		return;
+	}
+	if (ReadFlashChampsSettings(&s_champs_settings) != 0U)
+	{
+		ChampsSettingsSetDefaults(&s_champs_settings);
+	}
+	s_champs_settings_loaded = 1U;
+}
+
+static void ChampsSettingsStore(void)
+{
+	ChampsSettingsRefreshCrc(&s_champs_settings);
+	(void)WriteFlashChampsSettings(&s_champs_settings);
+}
+
+uint8_t GetGlobalTapTempoMode(void)
+{
+	ChampsSettingsLoad();
+	return (s_champs_settings.tap_mode == CHAMPS_TAP_MODE_GLOBAL) ? 1U : 0U;
+}
+
+void SetGlobalTapTempoMode(uint8_t global_mode)
+{
+	uint8_t new_mode;
+	ChampsSettingsLoad();
+	new_mode = (global_mode != 0U) ? CHAMPS_TAP_MODE_GLOBAL : CHAMPS_TAP_MODE_PRESET;
+	if (s_champs_settings.tap_mode == new_mode)
+	{
+		return;
+	}
+	if (new_mode == CHAMPS_TAP_MODE_GLOBAL)
+	{
+		/* Start the global tempo from the tempo currently in use. */
+		uint16_t cur = HardwareParamter.PresetPara.TepTempoTime;
+		s_champs_settings.global_tap_ms = ChampsSettingsTapMsValid(cur) ? cur : CHAMPS_TAP_DEFAULT_MS;
+	}
+	s_champs_settings.tap_mode = new_mode;
+	ChampsSettingsStore();
+}
+
+uint16_t GetGlobalTapTempoMs(void)
+{
+	uint16_t ms;
+	ChampsSettingsLoad();
+	ms = s_champs_settings.global_tap_ms;
+	return ChampsSettingsTapMsValid(ms) ? ms : CHAMPS_TAP_DEFAULT_MS;
+}
+
+/* Apply the effective tempo from the active mode to the live preset + DSP. */
+static void ApplyCurrentTapTempo(void)
+{
+	if (GetGlobalTapTempoMode() != 0U)
+	{
+		SetTapTemmpoVal(GetGlobalTapTempoMs());
+	}
+	else
+	{
+		SetTapTemmpoVal(HardwareParamter.PresetPara.TepTempoTime);
+	}
+}
 
 extern void NOP(void);
 
@@ -870,7 +943,7 @@ void Reset_ADSP(HardwareParamter_t *HardwareParamter, Fun_t Fun)
 	SetPatchVol(HardwareParamter->PresetPara.PatchVol);
 	Fun();
 
-	SetTapTemmpoVal(HardwareParamter->PresetPara.TepTempoTime);
+	ApplyCurrentTapTempo();
 	Fun();
 
 	SetNoCAB_Isolate(HardwareParamter->GlobalPara.NoCAB_Isolate);
@@ -1767,7 +1840,8 @@ static void snapshot_apply_to_live_preset(const SnapshotSlot_t *src)
 		}
 	}
 	HardwareParamter.PresetPara.PatchVol = src->patch_vol;
-	if (src->tap_tempo_ms >= 240U && src->tap_tempo_ms <= 1500U)
+	if ((GetGlobalTapTempoMode() == 0U) &&
+	    (src->tap_tempo_ms >= 240U && src->tap_tempo_ms <= 1500U))
 	{
 		HardwareParamter.PresetPara.TepTempoTime = src->tap_tempo_ms;
 	}
@@ -1888,7 +1962,7 @@ void RecallSnapshot(uint8_t snap_idx)
 	if (ADSP_ApplySnapshot(snap_idx,
 	                       tgt_safe.bypass_mask,
 	                       tgt_safe.patch_vol,
-	                       tgt_safe.tap_tempo_ms,
+	                       (GetGlobalTapTempoMode() != 0U) ? 0U : tgt_safe.tap_tempo_ms,
 	                       dsp_deltas,
 	                       delta_count))
 	{
@@ -2652,7 +2726,7 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 
 			snapshot_load_for_preset(PresetNum);
 
-			SetTapTemmpoVal(HardwareParamter.PresetPara.TepTempoTime);
+			ApplyCurrentTapTempo();
 
 			SetVolEXPPositon(HardwareParamter.PresetPara.volPosition);
 
@@ -3190,7 +3264,7 @@ void ClearComplete(HardwareParamter_t *HardwareParamter)
 
 	SetPatchVol(HardwareParamter->PresetPara.PatchVol);
 
-	SetTapTemmpoVal(HardwareParamter->PresetPara.TepTempoTime);
+	ApplyCurrentTapTempo();
 	SetVolEXPPositon(HardwareParamter->PresetPara.volPosition);
 
 	SetSleepTime(HardwareParamter->GlobalPara.Reserve[DISPLAY_SLEEP_TIME]);
@@ -3395,6 +3469,18 @@ void SetTapTemmpoVal(uint16_t TepTempoTime)
 			BpmVal = 40;
 		}
 		SetDrumBpmVal(BpmVal);
+	}
+
+	/* Global tap tempo mode: every tempo change (tap, MIDI clock, knob, screen) is
+	 * persisted as the single global tempo. */
+	if (GetGlobalTapTempoMode() != 0U)
+	{
+		ChampsSettingsLoad();
+		if (s_champs_settings.global_tap_ms != HardwareParamter.PresetPara.TepTempoTime)
+		{
+			s_champs_settings.global_tap_ms = HardwareParamter.PresetPara.TepTempoTime;
+			ChampsSettingsStore();
+		}
 	}
 }
 
@@ -4467,7 +4553,7 @@ void PresetParaReStore(uint8_t PresetNum)
 
 			SetPatchVol(HardwareParamter.PresetPara.PatchVol);
 
-			SetTapTemmpoVal(HardwareParamter.PresetPara.TepTempoTime);
+			ApplyCurrentTapTempo();
 
 			SetVolEXPPositon(HardwareParamter.PresetPara.volPosition);
 

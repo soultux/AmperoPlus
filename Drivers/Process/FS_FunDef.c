@@ -325,7 +325,12 @@ static void TAP_TEMPO(uint16_t HoldFlag, uint32_t tick)
 	{
 		if(temiTickCun == 0)
 		{
-			SetTapTemmpoVal(500);
+			/* GLOBAL tap tempo mode: first tap no longer jumps to 500 ms (120 BPM);
+			 * the current tempo is kept until the second tap defines the interval. */
+			if(GetGlobalTapTempoMode() == 0U)
+			{
+				SetTapTemmpoVal(500);
+			}
 			temiTick = tick;
 			temiTickCun++;
 		}
@@ -364,6 +369,13 @@ static void TAP_TEMPO(uint16_t HoldFlag, uint32_t tick)
 		flag=1;
 		temiTick = temiTickCun=0;
 	}
+}
+
+/* Champs Lab 007: inject a tap-tempo tap from the Home screen BPM button.
+ * Shares the exact same timing state as the TAP footswitch (tick = GetSysTime()). */
+void TapTempoTap(uint32_t tick)
+{
+	TAP_TEMPO(0U, tick);
 }
 
 static void PATCH_INC(uint16_t HoldFlag, uint32_t tick)

@@ -425,6 +425,26 @@ uint8_t WriteFlashPresetExtSlots(uint32_t BankNum, PresetExtSlots_t *Data)
 	return FlashAnyWrite((const uint8_t *)Data, addr, sizeof(PresetExtSlots_t));
 }
 
+uint8_t ReadFlashChampsSettings(ChampsSettings_t *Data)
+{
+	if (!Data)
+	{
+		return 1U;
+	}
+	PageRead(FLASH_CHAMPS_SETTINGS_START_ADDER, sizeof(ChampsSettings_t), (uint8_t *)Data);
+	return ChampsSettingsIsValid(Data) ? 0U : 1U;
+}
+
+uint8_t WriteFlashChampsSettings(ChampsSettings_t *Data)
+{
+	if (!Data)
+	{
+		return 1U;
+	}
+	ChampsSettingsRefreshCrc(Data);
+	return FlashAnyWrite((const uint8_t *)Data, FLASH_CHAMPS_SETTINGS_START_ADDER, sizeof(ChampsSettings_t));
+}
+
 static const unsigned int crc32tab[] = {
  0x00000000L, 0x77073096L, 0xee0e612cL, 0x990951baL,
  0x076dc419L, 0x706af48fL, 0xe963a535L, 0x9e6495a3L,
