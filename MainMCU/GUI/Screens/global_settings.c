@@ -110,6 +110,52 @@ const char *dB[] = {"-20dB","-19dB","-18dB","-17dB","-16dB","-15dB","-14dB","-13
 					"+20dB"};
 const char *TimeStr[] = {"", "1", "5", "10","20","30","40","50","60",};
 
+/* Champs Lab 007: Global EQ pages (GLOBAL > I/O, pages 1..3).
+ * Control map per page/knob: -1 = Global EQ ON/OFF, 0..7 = Global EQ param index. */
+static const int8_t s_eq_ctrl_map[3][3] = {
+	{ -1, 0, 1 }, /* page 1: GLOBAL EQ, LOW FREQ, LOW GAIN */
+	{  2, 3, 4 }, /* page 2: MID FREQ, MID Q, MID GAIN */
+	{  5, 6, 7 }, /* page 3: HIGH FREQ, HIGH GAIN, EQ VOLUME */
+};
+static const char * const s_eq_ctrl_label[9] = {
+	"GLOBAL EQ", "LOW FREQ", "LOW GAIN",
+	"MID FREQ", "MID Q", "MID GAIN",
+	"HIGH FREQ", "HIGH GAIN", "EQ VOLUME",
+};
+#define GLOBAL_EQ_PAGES 3U
+
+/* One tap step for a Global EQ parameter (Flag 1 = decrement, 2 = increment).
+ * Frequency raw encoding: 120..1100 = 20..1000 Hz (1 raw = 1 Hz),
+ * 1100..1290 = 1..20 kHz in 100 Hz raw steps. */
+static uint16_t GlobalEQStepParam(uint8_t pidx, uint16_t raw, int8_t dir)
+{
+	uint16_t mn = GetParaMinValGlobalEQ(pidx);
+	uint16_t mx = GetParaMaxValGlobalEQ(pidx);
+	int32_t step = 1;
+	int32_t val = (int32_t)raw;
+
+	if ((pidx == 0U) || (pidx == 2U) || (pidx == 5U))
+	{
+		if (raw <= 1100U)
+		{
+			step = (raw < 300U) ? 5 : 25; /* 5 Hz <= 200 Hz, 25 Hz <= 1 kHz */
+		}
+		else
+		{
+			step = (raw <= 1140U) ? 1 : 5; /* 100 Hz <= 5 kHz, 500 Hz <= 20 kHz */
+		}
+	}
+	val += (dir > 0) ? step : -step;
+	if (val < (int32_t)mn) val = (int32_t)mn;
+	if (val > (int32_t)mx) val = (int32_t)mx;
+	return (uint16_t)val;
+}
+
+/* Value text buffers for the 3 Global EQ value bars (one per bar). */
+static char s_eq_val_text[3][24];
+static uint16_t s_eq_param_pre[EQ_PARA_SIZE];
+static uint16_t s_eq_onoff_pre = 0xFFFFU;
+
 static const GUI_WIDGET_CREATE_INFO _aDialogCreate[] =
 {
 	{WINDOW_CreateIndirect, "Window", ID_WINDOW_0, 0, 0, 800, 480, 0, 0x0, 0},
@@ -397,50 +443,67 @@ void GlobalDataChangeFunc(uint8_t DataIndex,uint8_t Flag)
 	{
 	case IO_INDEX:
 	{
-		if (DataIndex == KONB1_INDEX)
+		if (GlobalSecondPage == 0)
 		{
-			GetInputGain(&Gain);
-			if (Flag == 1)
+			if (DataIndex == KONB1_INDEX)
 			{
-				if (Gain > 0)
+				GetInputGain(&Gain);
+				if (Flag == 1)
 				{
-					Gain--;
+					if (Gain > 0)
+					{
+						Gain--;
+					}
 				}
+				else if (Flag == 2)
+				{
+					if (Gain < 40)
+					{
+						Gain++;
+					}
+				}
+				SetInputGain(Gain);
 			}
-			else if (Flag == 2)
+			else if (DataIndex == KONB2_INDEX)
 			{
-				if (Gain < 40)
+				GetNoCAB_Isolate(&NoCAB_Isolate);
+				if (((NoCAB_Isolate >> 8) & 0x00ff) == 0)
 				{
-					Gain++;
+					NoCAB_Isolate |= (1 << 8);
 				}
+				else
+				{
+					NoCAB_Isolate &= ~(1 << 8);
+				}
+				SetNoCAB_Isolate(NoCAB_Isolate);
 			}
-			SetInputGain(Gain);
+			else if (DataIndex == KONB3_INDEX)
+			{
+				GetNoCAB_Isolate(&NoCAB_Isolate);
+				if ((NoCAB_Isolate & 0x00ff) == 0)
+				{
+					NoCAB_Isolate |= (1 << 0);
+				}
+				else
+				{
+					NoCAB_Isolate &= ~(1 << 0);
+				}
+				SetNoCAB_Isolate(NoCAB_Isolate);
+			}
 		}
-		else if (DataIndex == KONB2_INDEX)
+		else if ((GlobalSecondPage >= 1U) && (GlobalSecondPage <= GLOBAL_EQ_PAGES) && (DataIndex < 3U))
 		{
-			GetNoCAB_Isolate(&NoCAB_Isolate);
-			if (((NoCAB_Isolate >> 8) & 0x00ff) == 0)
+			int8_t ctrl = s_eq_ctrl_map[GlobalSecondPage - 1U][DataIndex];
+			if (ctrl < 0)
 			{
-				NoCAB_Isolate |= (1 << 8);
+				SetEQOnOff(GetEQOnOff() ? 0U : 1U);
 			}
 			else
 			{
-				NoCAB_Isolate &= ~(1 << 8);
+				uint16_t raw = GetGlobalEQPara((uint16_t)ctrl);
+				raw = GlobalEQStepParam((uint8_t)ctrl, raw, (Flag == 1) ? -1 : 1);
+				SetGlobalEQPara((uint16_t)ctrl, raw);
 			}
-			SetNoCAB_Isolate(NoCAB_Isolate);
-		}
-		else if (DataIndex == KONB3_INDEX)
-		{
-			GetNoCAB_Isolate(&NoCAB_Isolate);
-			if ((NoCAB_Isolate & 0x00ff) == 0)
-			{
-				NoCAB_Isolate |= (1 << 0);
-			}
-			else
-			{
-				NoCAB_Isolate &= ~(1 << 0);
-			}
-			SetNoCAB_Isolate(NoCAB_Isolate);
 		}
 		break;
 	}
@@ -872,6 +935,12 @@ static void _cbDialog(WM_MESSAGE * pMsg)
 			{
 				switch (GlobalMainSelIndex)
 				{
+				case IO_INDEX:
+					if (GlobalSecondPage < GLOBAL_EQ_PAGES)
+					{
+						GlobalSecondPage++;
+					}
+					break;
 				case USB_INDEX:
 					if (GlobalSecondPage == 0)
 					{
@@ -957,36 +1026,55 @@ static void _cbDialog(WM_MESSAGE * pMsg)
 		{
 		case IO_INDEX:
 		{
-			if (FocusIndex == KONB1_INDEX)
+			if (GlobalSecondPage == 0)
 			{
-				Gain = 40 * pMsg->Data.v / 100;
-				SetInputGain(Gain);
-			}
-			else if (FocusIndex == KONB2_INDEX)
-			{
-				GetNoCAB_Isolate(&NoCAB_Isolate);
-				if (pMsg->Data.v > 50)
+				if (FocusIndex == KONB1_INDEX)
 				{
-					NoCAB_Isolate |= (1 << 8);
+					Gain = 40 * pMsg->Data.v / 100;
+					SetInputGain(Gain);
+				}
+				else if (FocusIndex == KONB2_INDEX)
+				{
+					GetNoCAB_Isolate(&NoCAB_Isolate);
+					if (pMsg->Data.v > 50)
+					{
+						NoCAB_Isolate |= (1 << 8);
+					}
+					else
+					{
+						NoCAB_Isolate &= ~(1 << 8);
+					}
+					SetNoCAB_Isolate(NoCAB_Isolate);
+				}
+				else if (FocusIndex == KONB3_INDEX)
+				{
+					GetNoCAB_Isolate(&NoCAB_Isolate);
+					if (pMsg->Data.v > 50)
+					{
+						NoCAB_Isolate |= (1 << 0);
+					}
+					else
+					{
+						NoCAB_Isolate &= ~(1 << 0);
+					}
+					SetNoCAB_Isolate(NoCAB_Isolate);
+				}
+			}
+			else if ((GlobalSecondPage >= 1U) && (GlobalSecondPage <= GLOBAL_EQ_PAGES) && (FocusIndex < 3U))
+			{
+				int8_t ctrl = s_eq_ctrl_map[GlobalSecondPage - 1U][FocusIndex];
+				if (ctrl < 0)
+				{
+					SetEQOnOff((pMsg->Data.v > 50) ? 1U : 0U);
 				}
 				else
 				{
-					NoCAB_Isolate &= ~(1 << 8);
+					uint16_t mn = GetParaMinValGlobalEQ((uint8_t)ctrl);
+					uint16_t mx = GetParaMaxValGlobalEQ((uint8_t)ctrl);
+					uint16_t raw = (uint16_t)((uint32_t)mn +
+					        ((uint32_t)(mx - mn) * (uint32_t)pMsg->Data.v + 50U) / 100U);
+					SetGlobalEQPara((uint16_t)ctrl, raw);
 				}
-				SetNoCAB_Isolate(NoCAB_Isolate);
-			}
-			else if (FocusIndex == KONB3_INDEX)
-			{
-				GetNoCAB_Isolate(&NoCAB_Isolate);
-				if (pMsg->Data.v > 50)
-				{
-					NoCAB_Isolate |= (1 << 0);
-				}
-				else
-				{
-					NoCAB_Isolate &= ~(1 << 0);
-				}
-				SetNoCAB_Isolate(NoCAB_Isolate);
 			}
 			break;
 		}
@@ -1194,6 +1282,26 @@ void GlobalWork1ms(void)
 			GlobalRedrawFlag = 1;
 			GlobalSecondPage = 0;
 		}
+		{
+			uint8_t e;
+			for (e = 0; e < EQ_PARA_SIZE; e++)
+			{
+				uint16_t eqv = GetGlobalEQPara(e);
+				if (s_eq_param_pre[e] != eqv)
+				{
+					s_eq_param_pre[e] = eqv;
+					GlobalRedrawFlag = 1;
+				}
+			}
+			{
+				uint16_t eqon = GetEQOnOff();
+				if (s_eq_onoff_pre != eqon)
+				{
+					s_eq_onoff_pre = eqon;
+					GlobalRedrawFlag = 1;
+				}
+			}
+		}
 	}
 	if (GlobalMainSelIndex == USB_INDEX)
 	{
@@ -1347,52 +1455,88 @@ void GlobalWork1ms(void)
 		{
 		case IO_INDEX:
 		{
-			GetInputGain(&Gain);
-			GetNoCAB_Isolate(&NoCAB_Isolate);
-
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_BUTTON_11);
-			BUTTON_SetText(hItem, "");
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_BUTTON_12);
-			BUTTON_SetText(hItem, "");
-
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_1);
-			TEXT_SetText(hItem, LoadString(STATIC_STR_GLOBAL_IO_INPUT));
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_0);
-			PROGBAR_SetMinMax(hItem, 0, 40);
-			PROGBAR_SetValue(hItem, Gain);
-			PROGBAR_SetText(hItem, (char *)dB[Gain]);
-			PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
-
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_2);
-			TEXT_SetText(hItem, LoadString(STATIC_STR_GLOBAL_NOCABL));
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_1);
-			PROGBAR_SetMinMax(hItem, 0, 1);
-			PROGBAR_SetValue(hItem, ((NoCAB_Isolate >> 8) & 0x00ff));
-			if (((NoCAB_Isolate >> 8) & 0x00ff) == 0)
+			if (GlobalSecondPage == 0)
 			{
-				PROGBAR_SetText(hItem, LoadString(STATIC_STR_OFF));
+				GetInputGain(&Gain);
+				GetNoCAB_Isolate(&NoCAB_Isolate);
+
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_BUTTON_11);
+				BUTTON_SetText(hItem, "");
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_BUTTON_12);
+				BUTTON_SetText(hItem, ">");
+
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_1);
+				TEXT_SetText(hItem, LoadString(STATIC_STR_GLOBAL_IO_INPUT));
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_0);
+				PROGBAR_SetMinMax(hItem, 0, 40);
+				PROGBAR_SetValue(hItem, Gain);
+				PROGBAR_SetText(hItem, (char *)dB[Gain]);
+				PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
+
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_2);
+				TEXT_SetText(hItem, LoadString(STATIC_STR_GLOBAL_NOCABL));
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_1);
+				PROGBAR_SetMinMax(hItem, 0, 1);
+				PROGBAR_SetValue(hItem, ((NoCAB_Isolate >> 8) & 0x00ff));
+				if (((NoCAB_Isolate >> 8) & 0x00ff) == 0)
+				{
+					PROGBAR_SetText(hItem, LoadString(STATIC_STR_OFF));
+				}
+				else
+				{
+					PROGBAR_SetText(hItem, LoadString(STATIC_STR_ON));
+				}
+
+				PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
+
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_3);
+				TEXT_SetText(hItem, LoadString(STATIC_STR_GLOBAL_NOCABR));
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_2);
+				PROGBAR_SetMinMax(hItem, 0, 1);
+				PROGBAR_SetValue(hItem, (NoCAB_Isolate & 0x00ff));
+				if ((NoCAB_Isolate & 0x00ff) == 0)
+				{
+					PROGBAR_SetText(hItem, LoadString(STATIC_STR_OFF));
+				}
+				else
+				{
+					PROGBAR_SetText(hItem, LoadString(STATIC_STR_ON));
+				}
+				PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
 			}
 			else
 			{
-				PROGBAR_SetText(hItem, LoadString(STATIC_STR_ON));
+				uint8_t k;
+				uint8_t page = ((GlobalSecondPage >= 1U) && (GlobalSecondPage <= GLOBAL_EQ_PAGES)) ? GlobalSecondPage : 1U;
+				for (k = 0U; k < 3U; k++)
+				{
+					int8_t ctrl = s_eq_ctrl_map[page - 1U][k];
+					hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_1 + k);
+					TEXT_SetText(hItem, s_eq_ctrl_label[(page - 1U) * 3U + k]);
+					hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_0 + k);
+					if (ctrl < 0)
+					{
+						uint16_t on = GetEQOnOff() ? 1U : 0U;
+						PROGBAR_SetMinMax(hItem, 0, 1);
+						PROGBAR_SetValue(hItem, on);
+						PROGBAR_SetText(hItem, on ? LoadString(STATIC_STR_ON) : LoadString(STATIC_STR_OFF));
+					}
+					else
+					{
+						uint16_t raw = GetGlobalEQPara((uint16_t)ctrl);
+						PROGBAR_SetMinMax(hItem, GetParaMinValGlobalEQ((uint8_t)ctrl), GetParaMaxValGlobalEQ((uint8_t)ctrl));
+						PROGBAR_SetValue(hItem, raw);
+						strncpy(s_eq_val_text[k], (char *)GetParaValDisplayGlobalEQ((uint8_t)ctrl, raw), sizeof(s_eq_val_text[k]) - 1U);
+						s_eq_val_text[k][sizeof(s_eq_val_text[k]) - 1U] = '\0';
+						PROGBAR_SetText(hItem, s_eq_val_text[k]);
+					}
+					PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
+				}
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_BUTTON_11);
+				BUTTON_SetText(hItem, (page > 1U) ? "<" : "");
+				hItem = WM_GetDialogItem(hWinGlobalWork, ID_BUTTON_12);
+				BUTTON_SetText(hItem, (page < GLOBAL_EQ_PAGES) ? ">" : "");
 			}
-
-			PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
-
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_TEXT_3);
-			TEXT_SetText(hItem, LoadString(STATIC_STR_GLOBAL_NOCABR));
-			hItem = WM_GetDialogItem(hWinGlobalWork, ID_PROGBAR_2);
-			PROGBAR_SetMinMax(hItem, 0, 1);
-			PROGBAR_SetValue(hItem, (NoCAB_Isolate & 0x00ff));
-			if ((NoCAB_Isolate & 0x00ff) == 0)
-			{
-				PROGBAR_SetText(hItem, LoadString(STATIC_STR_OFF));
-			}
-			else
-			{
-				PROGBAR_SetText(hItem, LoadString(STATIC_STR_ON));
-			}
-			PROGBAR_SetTextColor(hItem, 0, SetUserColor(COLOR_TEXT_LIGHT));
 		}
 		break;
 		case USB_INDEX:
