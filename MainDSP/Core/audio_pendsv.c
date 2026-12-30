@@ -34,6 +34,9 @@ void DspLoadReset(void)
 	dsp_window_peak_us = 0;
 	dsp_smoothed_us = 0;
 	dsp_window_valid = 0;
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1)
+	DspSlotProfileReset();
+#endif
 }
 
 uint32_t DspLoadConsumeReportUs(void)
@@ -66,7 +69,12 @@ uint32_t DspLoadConsumeReportUs(void)
 		}
 	}
 
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1) && defined(DSP_PROFILE_SLOT_IDX) && (DSP_PROFILE_SLOT_IDX < 9)
+	/* Debug build: show the selected slot's smoothed peak (us) on the DSP load meter. */
+	return DspSlotProfileConsumeUs((uint8_t)DSP_PROFILE_SLOT_IDX);
+#else
 	return _param.audio_process_time;
+#endif
 }
 
 void PendSV_Handler(void)

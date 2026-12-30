@@ -132,8 +132,70 @@ static void dsp_rebuild_native_arenas(uint16_t legacy_cat_mask, uint8_t nam_a2_a
     }
 }
 
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1)
+/* Debug-only per-slot profiler (build with `make dsp DSP_PROFILE_SLOTS=1`).
+ * DWT->CYCCNT counts core cycles at 600 MHz; peaks are accumulated per slot
+ * between DSP load meter polls. See Docs/DSP_PROFILING.md. */
+#define DSP_PROFILE_CYCLES_PER_US 600U
+#define DSP_PROFILE_FRAME_BUDGET_US 1451U
+static volatile uint32_t s_slot_profile_peak_us[ALGOR_MODULE_NUM];
+static uint32_t s_slot_profile_smoothed_us[ALGOR_MODULE_NUM];
+
+static void dsp_slot_profile_init(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0U;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    DspSlotProfileReset();
+}
+
+void DspSlotProfileReset(void)
+{
+    for (int i = 0; i < ALGOR_MODULE_NUM; i++)
+    {
+        s_slot_profile_peak_us[i] = 0U;
+        s_slot_profile_smoothed_us[i] = 0U;
+    }
+}
+
+uint32_t DspSlotProfileConsumeUs(uint8_t slot)
+{
+    uint32_t peak, smoothed;
+
+    if (slot >= (uint8_t)ALGOR_MODULE_NUM)
+    {
+        return 0U;
+    }
+    peak = s_slot_profile_peak_us[slot];
+    s_slot_profile_peak_us[slot] = 0U;
+    smoothed = s_slot_profile_smoothed_us[slot];
+    if (peak == 0U)
+    {
+        /* Idle/bypassed slot decays towards 0 instead of freezing at the last value. */
+        smoothed = (smoothed + 2U) >> 2;
+    }
+    else if (smoothed == 0U)
+    {
+        smoothed = peak;
+    }
+    else
+    {
+        smoothed = (smoothed + (peak * 3U) + 2U) >> 2;
+    }
+    if (smoothed > DSP_PROFILE_FRAME_BUDGET_US)
+    {
+        smoothed = DSP_PROFILE_FRAME_BUDGET_US;
+    }
+    s_slot_profile_smoothed_us[slot] = smoothed;
+    return smoothed;
+}
+#endif
+
 static void dsp_run_slot(int p, float *aduio_data, uint16_t frame_size)
 {
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1)
+    uint32_t prof_t0 = DWT->CYCCNT;
+#endif
     algorithm_list_struct *s = &algorithm_list[p];
     if (s->is_native && s->native_vtable)
     {
@@ -160,6 +222,16 @@ static void dsp_run_slot(int p, float *aduio_data, uint16_t frame_size)
                          &_param.tap_tempo,
                          s->ext_param_val);
     }
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1)
+    {
+        uint32_t cycles = DWT->CYCCNT - prof_t0;
+        uint32_t us = (cycles + (DSP_PROFILE_CYCLES_PER_US / 2U)) / DSP_PROFILE_CYCLES_PER_US;
+        if ((p >= 0) && (p < ALGOR_MODULE_NUM) && (us > s_slot_profile_peak_us[p]))
+        {
+            s_slot_profile_peak_us[p] = us;
+        }
+    }
+#endif
 }
 
 extern void GlobalEQInit(uint16_t *knob, uint16_t *tapTempo);
@@ -495,6 +567,10 @@ void global_eq_init(void)
 void init_algorithm(void)
 {
     preset_force_flag = 1;
+
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1)
+    dsp_slot_profile_init();
+#endif
 
     for(int i = 0 ; i < ALGOR_MODULE_NUM ; i++)
     {

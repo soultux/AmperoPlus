@@ -18,4 +18,10 @@ void trigger_PendSV(void);
 void DspLoadReset(void);
 uint32_t DspLoadConsumeReportUs(void);
 
+#if defined(DSP_PROFILE_SLOTS) && (DSP_PROFILE_SLOTS == 1)
+/* Debug-only per-slot profiler (see Tools/bench + Docs/DSP_PROFILING.md) */
+void DspSlotProfileReset(void);
+uint32_t DspSlotProfileConsumeUs(uint8_t slot);
+#endif
+
 #endif

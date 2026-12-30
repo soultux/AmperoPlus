@@ -28,6 +28,21 @@ OPT           ?= -Os
 MIDI_IN_HW_ENABLED ?= 0
 MIDI_IN_HW_PORT    ?= 8
 
+# Optional MainDSP per-slot profiling (debug builds only, 0 = off).
+# When enabled, DSP_PROFILE_SLOT_IDX (0..8) makes the existing DSP load meter
+# report that slot's processing time instead of the whole chain.
+DSP_PROFILE_SLOTS   ?= 0
+DSP_PROFILE_SLOT_IDX ?= 255
+
+DSP_PROFILE_DEFINES :=
+ifeq ($(DSP_PROFILE_SLOTS),1)
+DSP_PROFILE_DEFINES += -DDSP_PROFILE_SLOTS=1 -DDSP_PROFILE_SLOT_IDX=$(DSP_PROFILE_SLOT_IDX)
+endif
+
+# MainDSP-only codegen tweaks (native C effects run on the Cortex-M7 FPv5-SP):
+# -ffp-contract=fast enables VFMA.F32 (single instruction MAC instead of VMUL+VADD).
+DSP_CFLAGS_EXTRA := -ffp-contract=fast -fno-math-errno -fno-trapping-math
+
 MCU_EXTRA_DEFINES :=
 ifeq ($(MIDI_IN_HW_ENABLED),1)
 MCU_EXTRA_DEFINES += -DMIDI_IN_HW_ENABLED=1 -DMIDI_IN_HW_PORT=$(MIDI_IN_HW_PORT)
@@ -151,6 +166,11 @@ MCU_OBJS := \
 	$(MCU_BUILD_DIR)/obj/$(GCC_FASTMEM_SRC:.S=.o) \
 	$(MCU_BUILD_DIR)/obj/$(GCC_STARTUP_SRC:.S=.o)
 
+# Apply DSP-only codegen flags to every MainDSP object. Tools/uvprojx_to_mk.py
+# emits explicit per-object compile rules in manifest.mk that use COMMON_CFLAGS,
+# so a target-specific variable is the reliable way to add flags to the whole DSP.
+$(DSP_OBJS): COMMON_CFLAGS += $(DSP_CFLAGS_EXTRA) $(DSP_PROFILE_DEFINES)
+
 # =============================================================================
 # MainDSP targets
 # =============================================================================
@@ -162,17 +182,21 @@ $(DSP_LD): $(DSP_LD_TMPL) MainDSP/Project/Memory/memory_layout.h
 	@mkdir -p $(dir $@)
 	$(CC) -E -P -x c -IMainDSP/Project/Memory $< -o $@
 
-# Compile hot DSP kernels with -O3 + hardware FP math (overrides -Os from COMMON_CFLAGS)
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/poly_whammy.o: COMMON_CFLAGS += -O3 -fno-math-errno -fno-trapping-math
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/barber_pha.o: COMMON_CFLAGS += -O3 -fno-math-errno -fno-trapping-math
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_rack_comp.o: COMMON_CFLAGS += -O3 -fno-math-errno -fno-trapping-math
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_vibrato.o: COMMON_CFLAGS += -O3 -fno-math-errno -fno-trapping-math
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_pitch_shft.o: COMMON_CFLAGS += -O3 -fno-math-errno -fno-trapping-math
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_lofi_delay.o: COMMON_CFLAGS += -O3 -fno-math-errno -fno-trapping-math
+# Compile hot DSP kernels with -O3 (overrides -Os from COMMON_CFLAGS)
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/poly_whammy.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/barber_pha.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_rack_comp.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_vibrato.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_pitch_shft.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/zoom_lofi_delay.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/ZoomMS70-CDR/stone_pha.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/cabinet_ir.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/nam_a2_engine.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/NativeFX/native_fx_engines.o: COMMON_CFLAGS += -O3
 
 $(DSP_BUILD_DIR)/obj/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(COMMON_CFLAGS) $(DSP_DEFINES) $(DSP_INCLUDES) -c $< -o $@
+	$(CC) $(COMMON_CFLAGS) $(DSP_CFLAGS_EXTRA) $(DSP_PROFILE_DEFINES) $(DSP_DEFINES) $(DSP_INCLUDES) -c $< -o $@
 
 $(DSP_BUILD_DIR)/obj/%.o: %.S
 	@mkdir -p $(dir $@)
