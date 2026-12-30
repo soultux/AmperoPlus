@@ -244,9 +244,27 @@ static inline uint8_t ExtSlotsIsValid(const PresetExtSlots_t *ext)
 	{
 		return 0U;
 	}
-	for (i = 0U; i < EXT_SLOTS_COUNT; i++)
 	{
-		if (ext->slot[i].category >= EXT_CAT_COUNT)
+		uint8_t amp_count = 0U;
+		uint8_t amp_nam = 0U;
+		for (i = 0U; i < EXT_SLOTS_COUNT; i++)
+		{
+			if (ext->slot[i].category >= EXT_CAT_COUNT)
+			{
+				return 0U;
+			}
+			if (ext->slot[i].category == EXT_CAT_AMP)
+			{
+				amp_count++;
+				if (ExtEffectIsNative(EXT_CAT_AMP, ext->slot[i].effect_id))
+				{
+					amp_nam = 1U;
+				}
+			}
+		}
+		/* NAM A2 owns the single AMP SDRAM/DTCM arena and engine instance:
+		 * it cannot coexist with any other AMP-category slot (legacy or NAM). */
+		if ((amp_nam != 0U) && (amp_count > 1U))
 		{
 			return 0U;
 		}
@@ -320,7 +338,9 @@ static inline uint8_t ExtSlotsHasLegacyConflict(const PresetExtSlots_t *ext,
 	want_native = ExtEffectIsNative(category, effect_id);
 	if (want_native)
 	{
-		/* NAM A2 Lite currently shares a single model weight buffer in AMP_SDRAM */
+		/* NAM A2 Lite uses the fixed AMP_SDRAM/AMP_Memory arena and a single global
+		 * engine instance: no other AMP-category slot (legacy, clone or another NAM,
+		 * even the same model id) may coexist with it. */
 		if ((category == EXT_CAT_AMP) &&
 		    (effect_id >= AMP_NATIVE_NAM_A2_BASE) && (effect_id < AMP_NATIVE_NAM_A2_END))
 		{
@@ -330,10 +350,7 @@ static inline uint8_t ExtSlotsHasLegacyConflict(const PresetExtSlots_t *ext,
 				{
 					continue;
 				}
-				if ((ext->slot[i].category == EXT_CAT_AMP) &&
-				    (ext->slot[i].effect_id >= AMP_NATIVE_NAM_A2_BASE) &&
-				    (ext->slot[i].effect_id < AMP_NATIVE_NAM_A2_END) &&
-				    (ext->slot[i].effect_id != effect_id))
+				if (ext->slot[i].category == EXT_CAT_AMP)
 				{
 					return 1U;
 				}
@@ -353,6 +370,12 @@ static inline uint8_t ExtSlotsHasLegacyConflict(const PresetExtSlots_t *ext,
 		}
 		other_cat = ext->slot[i].category;
 		other_id = ext->slot[i].effect_id;
+		/* NAM A2 owns the AMP arena/engine: a legacy AMP slot cannot be added next to it */
+		if ((category == EXT_CAT_AMP) && (other_cat == EXT_CAT_AMP) &&
+		    ExtEffectIsNative(other_cat, other_id))
+		{
+			return 1U;
+		}
 		/* Legacy ADSP_Algor blobs have hardcoded addresses per category: max 1 per category */
 		if (!ExtEffectIsNative(other_cat, other_id) && (other_cat == category))
 		{
