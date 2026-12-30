@@ -262,6 +262,55 @@ class TestConfigGuards(unittest.TestCase):
             self.assertLessEqual(mn, mx, f"param {i}: min > max")
             self.assertTrue(mn <= df <= mx, f"param {i}: default {df} outside [{mn}, {mx}]")
 
+    def test_ampero_plus_branding_guards(self):
+        """Build 016: public firmware identity is Ampero+ (no 'Mini' in USB/version/file names);
+        the FRMW package model tag stays 'Ampero Mini' for stock updater compatibility."""
+        cfg = CONFIG_H.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
+        self.assertIsNotNone(m)
+        version = m.group(1)
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B016")
+        self.assertNotIn("Mini", version)
+
+        hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("char VersionString[64];", hw)
+        self.assertLessEqual(len("Software Version:") + len(version) + 1, 64)
+
+        usb = (REPO_ROOT / "Components" / "USB" / "MainMCU" / "AudioPlayRecMIDIDeviceClass" / "usb_device_descriptor.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        for needle in (
+            '#define USBD_PRODUCT_HS_STRING        \t"Ampero+"',
+            '#define USBD_CONFIGURATION_HS_STRING  \t"Ampero+ HS Config"',
+            '#define USBD_INTERFACE_HS_STRING      \t"Ampero+ Audio"',
+            '#define USBD_MIDI_STRING      \t\t\t"Ampero+ MIDI"',
+        ):
+            self.assertIn(needle, usb)
+        self.assertNotIn('"Ampero Mini', usb)
+        self.assertIn('"HOTONE AUDIO"', usb)
+
+        pack = (REPO_ROOT / "Tools" / "pack_usb.py").read_text(encoding="utf-8", errors="replace")
+        self.assertIn('b"Ampero Mini"', pack)  # FRMW header model tag kept for the stock updater
+        self.assertIn("Ampero_Plus_firmware_", pack)
+
+        # Default skin [0] is the Ampero+ navy/cyan/amber theme matching the splash.
+        theme = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "ui_text_and_theme.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("/* [0] Ampero+ (default): deep navy from the splash, cyan main accent, amber highlight */", theme)
+        first_row = theme[theme.index("const uint32_t COLORTYPE"):]
+        first_row = first_row[: first_row.index("\n\t},\n")]
+        for color in ("0x001B1009", "0x00B49B40", "0x00D4BE60", "0x004894CB", "0x0084705C", "0x00EDEAE8"):
+            self.assertIn(color, first_row)
+        glob = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "global_settings.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn('if (skin_type == 0U)\n\t{\n\t\treturn "Ampero+";', glob)
+        audio = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("GlobalPara->Reserve[GLOBAL_SKINTYPE] = 0;", audio)
+
 
 if __name__ == "__main__":
     unittest.main()

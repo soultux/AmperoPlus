@@ -82,6 +82,10 @@ const uint8_t GlobalText[6] =
 const char *ch[] = {"Omni", "1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16" };
 static const char *GetSkinColorName(uint16_t skin_type)
 {
+	if (skin_type == 0U)
+	{
+		return "Ampero+";
+	}
 	if (skin_type == 7U)
 	{
 		return "Burg. Mist";

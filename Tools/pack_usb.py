@@ -184,7 +184,7 @@ def main():
 
     try:
         version = args.version or project_version()
-        filename = f"Ampero_Mini_firmware_{version.upper()}_{date.today():%Y%m%d}.bin"
+        filename = f"Ampero_Plus_firmware_{version.upper()}_{date.today():%Y%m%d}.bin"
         output = args.output or OUTPUT_DIR / filename
         firmware = pack_firmware(version, args.ir, args.bank, output.resolve())
     except (OSError, ValueError) as error:

@@ -283,7 +283,7 @@ static void _cbDialog(WM_MESSAGE * pMsg) {
 	WM_HWIN hItem, oldWin;
 	int     NCode;
 	int     Id;
-	char VersionString[40];
+	char VersionString[64];
 	HardwareInfo_t HardwareInfo;
 	uint16_t SkinType;
 

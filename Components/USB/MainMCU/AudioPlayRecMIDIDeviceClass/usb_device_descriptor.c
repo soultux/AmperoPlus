@@ -477,11 +477,11 @@ uint8_t USBD_StrDesc[USBD_MAX_STR_DESC_SIZ];
 #if(DEV_TYPE == DEV_TYPE_AMPERO_MINI)
 #define USBD_LANGID_STRING            	0x409
 #define USBD_MANUFACTURER_STRING      	"HOTONE AUDIO"
-#define USBD_PRODUCT_HS_STRING        	"Ampero Mini"
+#define USBD_PRODUCT_HS_STRING        	"Ampero+"
 #define USBD_SERIAL_STRING				"8641647642716732864728641174"
-#define USBD_CONFIGURATION_HS_STRING  	"Ampero Mini HS Config"
-#define USBD_INTERFACE_HS_STRING      	"Ampero Mini Audio"
-#define USBD_MIDI_STRING      			"Ampero Mini MIDI"
+#define USBD_CONFIGURATION_HS_STRING  	"Ampero+ HS Config"
+#define USBD_INTERFACE_HS_STRING      	"Ampero+ Audio"
+#define USBD_MIDI_STRING      			"Ampero+ MIDI"
 #endif
 
 static uint8_t USBD_GetLen(uint8_t *buf)
