@@ -200,6 +200,11 @@ $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/dark_muff_lite.o: COMMON_C
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/treble_boost.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/rodent_dist.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/round_fuzz.o: COMMON_CFLAGS += -Os
+# Polytune/YIN tuner engine: speed matters (background YIN loops on the M7 FPU)
+$(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/tuner_engine.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/pitch.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/polytune.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/rfft.o: COMMON_CFLAGS += -O3
 
 $(DSP_BUILD_DIR)/obj/%.o: %.c
 	@mkdir -p $(dir $@)

@@ -10,6 +10,8 @@
 #include "snapshot.h"
 #include "ext_slots.h"
 #include "modulators.h"
+#include "tuner_engine.h"
+#include "tuner_dsp_protocol.h"
 
 typedef struct
 {
@@ -97,6 +99,7 @@ void init_param(void)
     _param.input_gain_mul = powf(10.0f, (gain_db / 20.0f));
     _param.global_eq_state = 0;
     _param.firmware_versions[0] = FIRMWARE_VERSION;
+    TunerDspInit();
 }
 
 __IO uint16_t tmp_check;
@@ -159,6 +162,7 @@ void MIDI_write_data(uint32_t addr, __IO uint8_t *rec_data, __IO uint8_t *send_d
         case ADDR_MOD_CONFIG_CHUNK:
         case ADDR_MOD_CONFIG_COMMIT:
         case ADDR_MOD_TRIGGER:
+        case ADDR_TUNER_CONFIG:
             send_data[count++] = ack;
             break;
         case ADDR_CHECK_DRUM_PIN:            
@@ -180,6 +184,21 @@ void MIDI_write_data(uint32_t addr, __IO uint8_t *rec_data, __IO uint8_t *send_d
             send_data[count++] = (uint8_t)((_param.work_state>> 8) & 0x0000000f);
             send_data[count++] = (uint8_t)((_param.work_state>> 12) & 0x0000000f);
             break;
+        case ADDR_GET_TUNER :
+        {
+            TunerDspResult_t tr;
+            uint8_t packed[TUNER_DSP_RESULT_BYTES];
+            uint8_t i;
+            TunerDspGetResult(&tr);
+            TunerDspPackResult(&tr, packed);
+            count = MIDI_HEAD_SIZE;
+            for (i = 0U; i < TUNER_DSP_RESULT_BYTES; i++)
+            {
+                send_data[count++] = (uint8_t)(packed[i] & 0x0FU);
+                send_data[count++] = (uint8_t)((packed[i] >> 4) & 0x0FU);
+            }
+            break;
+        }
         case ADDR_GET_ALGOR_PARAM :
             algor_type = (uint16_t)rec_data[count++] & 0x0000000f;
             algor_type |= ((uint16_t)rec_data[count++] << 4) & 0x000000f0;
@@ -715,6 +734,17 @@ static int Process1(msg_struct *msg)
 
     switch(msg->addr)
     {
+        case ADDR_TUNER_CONFIG :
+        {
+            uint8_t en = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            en |= (uint8_t)((msg->msg_buff[count++] & 0x0FU) << 4);
+            uint8_t lo = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            lo |= (uint8_t)((msg->msg_buff[count++] & 0x0FU) << 4);
+            uint8_t hi = (uint8_t)(msg->msg_buff[count++] & 0x0FU);
+            hi |= (uint8_t)((msg->msg_buff[count++] & 0x0FU) << 4);
+            TunerDspSetConfig(en, (uint16_t)(lo | ((uint16_t)hi << 8)));
+            break;
+        }
         case ADDR_SET_WORK_STATE :
             _param.tmp_work_state = msg->msg_buff[count++];
 

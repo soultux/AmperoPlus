@@ -2403,6 +2403,11 @@
               <FilePath>..\Audio\dsp_realtime_control.c</FilePath>
             </File>
             <File>
+              <FileName>tuner_dsp.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Audio\tuner_dsp.c</FilePath>
+            </File>
+            <File>
               <FileName>modulators_ctrl.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Audio\modulators_ctrl.c</FilePath>

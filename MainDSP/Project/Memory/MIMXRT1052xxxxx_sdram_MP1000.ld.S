@@ -234,6 +234,13 @@ SECTIONS
         . = ALIGN(8);
     } > VOIDEO_SDRAM
 
+    /* MainDSP Polytune/YIN analysis state (NOLOAD, SDRAM) */
+    .tuner_sdram (NOLOAD) : ALIGN(8)
+    {
+        KEEP(*(TUNER_WORK_SDRAM))
+        . = ALIGN(8);
+    } > VOIDEO_SDRAM
+
     .ocram_bss (NOLOAD) : ALIGN(4)
     {
         *(NonCacheable)

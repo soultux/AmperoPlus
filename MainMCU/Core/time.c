@@ -5,6 +5,7 @@
 
 #include "time.h" 
 #include "board_interrupts.h"
+#include "tuner_dsp.h"
 
 #define TIME_QTMR3_COUNT_LOW (TMR3->CHANNEL[kQTMR_Channel_0].CNTR)
 #define TIME_QTMR3_COUNT_HIGH (TMR3->CHANNEL[kQTMR_Channel_1].CNTR)
@@ -113,27 +114,37 @@ void TMR2_IRQHandlerProcess(void)
 	if(PulseTimeFlag >= 150*(1000/timeUnit))
 	{
 		PulseTimeFlag=0;
-		if(HardwareParamter.Tuner.pulseCount>=6)
+		if(!TunerClientIsActive())
 		{
-			if(HardwareParamter.Tuner.Flag == 0)
+			if(HardwareParamter.Tuner.pulseCount>=6)
 			{
-                init();
-				HardwareParamter.Tuner.Flag = 1;
-								Tuner();
+				if(HardwareParamter.Tuner.Flag == 0)
+				{
+	                init();
+					HardwareParamter.Tuner.Flag = 1;
+									Tuner();
+				}
+				HardwareParamter.Tuner.pulseCount=0;
 			}
-			HardwareParamter.Tuner.pulseCount=0;
+			else
+			{
+				HardwareParamter.Tuner.pulseCount=0;
+
+				HardwareParamter.Tuner.Flag = 0;
+			}
 		}
 		else
 		{
 			HardwareParamter.Tuner.pulseCount=0;
-
-			HardwareParamter.Tuner.Flag = 0;
 		}
 	}
 	if(TunerTimeFlag>=1*(600/timeUnit))
 	{
 		TunerTimeFlag=0;
-		Tuner();
+		if(!TunerClientIsActive())
+		{
+			Tuner();
+		}
 	}
 	if(ADCTimeFlag>=(10000/timeUnit))
 	{

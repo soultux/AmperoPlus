@@ -4,6 +4,7 @@
  */
 
 #include "dsp_realtime_control.h"
+#include "tuner_dsp_protocol.h"
 #include "fsl_edma.h"
 #include "fsl_lpspi_cmsis.h"
 
@@ -93,6 +94,8 @@ typedef enum _SPI_CMD_ADDR
     ADDR_MOD_CONFIG_CHUNK = 0x30010061,
     ADDR_MOD_CONFIG_COMMIT = 0x30010062,
     ADDR_MOD_TRIGGER      = 0x30010063,
+    ADDR_TUNER_CONFIG     = 0x30010064,
+    ADDR_GET_TUNER        = 0x30010065,
 
     ADDR_GET_LOOP_PLAY_VOL = 0x30020001,
     ADDR_SET_LOOP_PLAY_VOL,
@@ -3405,5 +3408,68 @@ uint8_t ADSP_CheckDrumPin(uint16_t state)
         ack = SPI_RecPack[count];
         return ack;
     }
+    return ack;
+}
+
+uint8_t ADSP_SetTunerConfig(uint8_t Enable, uint16_t A4Hz)
+{
+    uint8_t nib[6];
+    uint8_t ack;
+
+    nib[0] = (uint8_t)(Enable & 0x0FU);
+    nib[1] = (uint8_t)((Enable >> 4) & 0x0FU);
+    nib[2] = (uint8_t)(A4Hz & 0x0FU);
+    nib[3] = (uint8_t)((A4Hz >> 4) & 0x0FU);
+    nib[4] = (uint8_t)((A4Hz >> 8) & 0x0FU);
+    nib[5] = (uint8_t)((A4Hz >> 12) & 0x0FU);
+
+    StopTouchRead();
+    ack = adsp_send_snapshot_frame(ADDR_TUNER_CONFIG, nib, 6U);
+    StartTouchRead();
+    return ack;
+}
+
+uint8_t ADSP_GetTunerResult(uint8_t *Out, uint8_t OutLen)
+{
+    uint8_t retry;
+    uint8_t ack = 0;
+    uint16_t count;
+    uint8_t i;
+    uint8_t b;
+
+    if((Out == 0) || (OutLen < TUNER_DSP_RESULT_BYTES))
+    {
+        return 0;
+    }
+
+    StopTouchRead();
+    for(retry = 0U; (retry < 3U) && (ack == 0U); retry++)
+    {
+        memset(SPI_SendPack, 0, SPI_BUFF_LEN);
+        memset(SPI_RecPack, 0, SPI_BUFF_LEN);
+        SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_GET_TUNER, SPI_BUFF_LEN);
+
+        if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
+        {
+            continue;
+        }
+        SPI_delay(100);
+        if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
+        {
+            continue;
+        }
+        if(SPI_ParseData(SPI_RecPack, ADDR_GET_TUNER, SPI_BUFF_LEN))
+        {
+            count = MIDI_HEAD_SIZE;
+            for(i = 0U; i < TUNER_DSP_RESULT_BYTES; i++)
+            {
+                b = (uint8_t)(SPI_RecPack[count++] & 0x0FU);
+                b |= (uint8_t)((SPI_RecPack[count++] << 4) & 0xF0U);
+                Out[i] = b;
+            }
+            ack = 1U;
+        }
+    }
+    StartTouchRead();
     return ack;
 }

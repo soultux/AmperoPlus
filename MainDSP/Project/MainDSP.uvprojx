@@ -340,7 +340,7 @@
               <MiscControls>--library_interface=armcc --library_type=standardlib --diag_suppress=66,1296,186,1294 --locale=english</MiscControls>
               <Define>SDRAM_MPU_INIT, CPU_MIMXRT1052DVL6A,__FPU_PRESENT = 1U,ARM_MATH_CM7,USB_STACK_BM</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\Components\Effects;..\..\SDK\devices\MIMXRT1052\drivers;..\..\SDK\devices\MIMXRT1052\utilities\io;..\..\SDK\devices\MIMXRT1052\utilities\log;..\..\SDK\devices\MIMXRT1052\utilities\str;..\..\SDK\devices\MIMXRT1052\utilities;..\..\SDK\devices\MIMXRT1052;..\Config;..\Core;..\Board;..\..\Drivers\Touch\MainDSP;Debug;Memory;..\..\Drivers\SPI\MainDSP;..\..\Drivers\Flash\MainDSP;..\State;..\..\Drivers\Codec\CS4272\MainDSP;..\..\Drivers\SAI\MainDSP;..\..\Drivers\I2C\MainDSP;..\..\Components\USB\MainDSP\AudioPlayRecMIDIDeviceClass;..\..\SDK\devices\MIMXRT1052\cmsis_drivers;..\Audio;..\..\SDK\Audio\CMSIS\Core\Include;..\..\SDK\Audio\CMSIS\DSP\Include</IncludePath>
+              <IncludePath>..\..\Components\Effects;..\..\Components\Tuner;..\..\Components\Tuner\dsp;..\..\SDK\devices\MIMXRT1052\drivers;..\..\SDK\devices\MIMXRT1052\utilities\io;..\..\SDK\devices\MIMXRT1052\utilities\log;..\..\SDK\devices\MIMXRT1052\utilities\str;..\..\SDK\devices\MIMXRT1052\utilities;..\..\SDK\devices\MIMXRT1052;..\Config;..\Core;..\Board;..\..\Drivers\Touch\MainDSP;Debug;Memory;..\..\Drivers\SPI\MainDSP;..\..\Drivers\Flash\MainDSP;..\State;..\..\Drivers\Codec\CS4272\MainDSP;..\..\Drivers\SAI\MainDSP;..\..\Drivers\I2C\MainDSP;..\..\Components\USB\MainDSP\AudioPlayRecMIDIDeviceClass;..\..\SDK\devices\MIMXRT1052\cmsis_drivers;..\Audio;..\..\SDK\Audio\CMSIS\Core\Include;..\..\SDK\Audio\CMSIS\DSP\Include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -908,6 +908,26 @@
               <FileName>morning_glory.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\Custom\waveod\morning_glory.c</FilePath>
+            </File>
+            <File>
+              <FileName>tuner_engine.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Tuner\dsp\tuner_engine.c</FilePath>
+            </File>
+            <File>
+              <FileName>polytune.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Tuner\dsp\polytune.c</FilePath>
+            </File>
+            <File>
+              <FileName>pitch.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Tuner\dsp\pitch.c</FilePath>
+            </File>
+            <File>
+              <FileName>rfft.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Tuner\dsp\rfft.c</FilePath>
             </File>
             <File>
               <FileName>modulators_engine.c</FileName>

@@ -187,4 +187,7 @@ uint8_t ADSP_BootSelect(uint8_t boot_select);
 uint8_t ADSP_CheckRun(void);
 uint8_t ADSP_CheckDrumPin(uint16_t state);
 
+uint8_t ADSP_SetTunerConfig(uint8_t Enable, uint16_t A4Hz);
+uint8_t ADSP_GetTunerResult(uint8_t *Out, uint8_t OutLen);
+
 #endif

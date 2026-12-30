@@ -55,6 +55,7 @@ int main(void)
 	InitFlexSpi();
 	Init_PendSV();
 	sys_init();
+	Timer2TaskInit(1000);
 
 	AudioConfigStatic.AudioInitState = AUDIO_INIT;
 	AudioConfigStatic.InitSamplingFrequency = SAMP_FREQ_44_1KHZ;

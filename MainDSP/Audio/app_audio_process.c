@@ -4,6 +4,7 @@
  */
 
 #include "app.h"
+#include "tuner_engine.h"
 
 #include "audio_pendsv.h"
 #include "spi_audio_master.h"
@@ -553,6 +554,7 @@ void audio_process(void)
     }
 
     gain_control(intput_audio_buff, &old_gain, _param.input_gain_mul);
+    TunerDspAudio((const int32_t *)intput_audio_buff, AUDIO_FRAME_LEN / 2U, RCPUNIT);
 
     memcpy_words((void *)dry_audio_buff, (void *)intput_audio_buff, AUDIO_FRAME_LEN);   
     memcpy_words((void *)wet_audio_buff, (void *)intput_audio_buff, AUDIO_FRAME_LEN);

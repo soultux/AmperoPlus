@@ -29,18 +29,24 @@ uint32_t Timer2TaskInit(uint16_t StartTime_us)
 
 	timeUnit = StartTime_us;
 
-	NVIC_SetPriority(TMR2_IRQn, 5);
+	/* Run the Polytune/YIN background slices below the audio PendSV priority (5). */
+	NVIC_SetPriority(TMR2_IRQn, 7);
     EnableIRQ(TMR2_IRQn);
 
 	return ipg_clock_hz/128;
 }
 
 #include "app.h"
-static uint64_t AlgTime = 0;
+#include "tuner_engine.h"
 
 void TMR2_IRQHandlerProcess(void)
 {
-	uint64_t process_start_us = GetTimeCun_u64();
-	Processmain();
-	AlgTime = GetTimeCun_u64()-process_start_us;
+	/* Low-priority background slice: audio PendSV (priority 5) can preempt this. */
+	(void)TunerDspProcess();
+}
+
+void TMR2_IRQHandler(void)
+{
+	QTMR_ClearStatusFlags(TMR2, kQTMR_Channel_0, kQTMR_CompareFlag);
+	TMR2_IRQHandlerProcess();
 }

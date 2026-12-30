@@ -5,6 +5,7 @@
 
 #include "tuner_screen.h"
 #include "key.h"
+#include "tuner_dsp.h"
 
 static uint8_t is_para_slide = 0;
 static GUI_RECT para_rect;
@@ -548,6 +549,209 @@ void TunerDataChangeFunc(uint8_t DataIndex, uint8_t Flag)
 	}
 }
 
+/* ------------------------------------------------------------------------- */
+/* Polytune six-string view (drawn over the tuner background panel).          */
+/* ------------------------------------------------------------------------- */
+#define STR_PANEL_LEFT    150
+#define STR_PANEL_TOP     110
+#define STR_PANEL_RIGHT   650
+#define STR_PANEL_BOTTOM  292
+#define STR_PANEL_BG      0x394D52U
+#define STR_PANEL_LINE    0x2A3C42U
+#define STR_PANEL_TICK    0x5A6E74U
+#define STR_LABEL_X       164
+#define STR_LINE_X0       242
+#define STR_LINE_X1       590
+#define STR_CENTER_X      419
+#define STR_TEXT_X        598
+#define STR_Y0            128
+#define STR_Y_STEP        29
+#define STR_IN_TUNE_CENTS 3
+#define STR_OUT_TUNE_CENTS 6
+
+static uint8_t s_strum_mode = 0U;
+static uint8_t s_res_valid = 0U;
+static TunerDspResult_t s_res_cache;
+static uint8_t s_row_shown_valid[TUNER_DSP_STRINGS];
+static int8_t s_row_shown_cents[TUNER_DSP_STRINGS];
+static int16_t s_row_shown_x[TUNER_DSP_STRINGS];
+static uint8_t s_row_tuned[TUNER_DSP_STRINGS];
+
+static uint8_t TunerRowTuned(uint8_t prev, int cents)
+{
+	int a = (cents < 0) ? -cents : cents;
+	if (a < STR_IN_TUNE_CENTS)
+	{
+		return 1U;
+	}
+	if (a >= STR_OUT_TUNE_CENTS)
+	{
+		return 0U;
+	}
+	return prev;
+}
+
+static void TunerStringRowDraw(uint8_t idx, int cents, uint8_t valid, uint8_t clear_prev)
+{
+	int y = STR_Y0 + (int)idx * STR_Y_STEP;
+	char buf[8];
+	int p = 0;
+	int a;
+	int x;
+	uint8_t tuned;
+	uint8_t color_type;
+
+	if (clear_prev != 0U)
+	{
+		if (s_row_shown_valid[idx] != 0U)
+		{
+			GUI_SetColor(STR_PANEL_BG);
+			GUI_FillRect((int)s_row_shown_x[idx] - 7, y - 11,
+						 (int)s_row_shown_x[idx] + 7, y + 11);
+			GUI_SetPenSize(2);
+			GUI_SetColor(STR_PANEL_LINE);
+			GUI_DrawLine((int)s_row_shown_x[idx] - 7, y,
+						 (int)s_row_shown_x[idx] + 7, y);
+			if (((int)s_row_shown_x[idx] >= (STR_CENTER_X - 8)) &&
+				((int)s_row_shown_x[idx] <= (STR_CENTER_X + 8)))
+			{
+				GUI_SetColor(STR_PANEL_TICK);
+				GUI_DrawLine(STR_CENTER_X, y - 7, STR_CENTER_X, y + 7);
+			}
+		}
+		GUI_SetColor(STR_PANEL_BG);
+		GUI_FillRect(594, y - 13, 648, y + 13);
+	}
+
+	GUI_SetFont(&GUI_Font24_ASCII);
+	GUI_SetPenSize(1);
+	s_row_shown_valid[idx] = valid;
+	s_row_shown_cents[idx] = (int8_t)cents;
+
+	if (valid != 0U)
+	{
+		if (cents < -65) cents = -65;
+		if (cents > 65) cents = 65;
+		tuned = TunerRowTuned(s_row_tuned[idx], cents);
+		s_row_tuned[idx] = tuned;
+		a = (cents < 0) ? -cents : cents;
+		x = STR_CENTER_X + (cents * 169) / 65;
+		s_row_shown_x[idx] = (int16_t)x;
+		if (tuned != 0U)
+		{
+			color_type = 0U;
+		}
+		else if (a <= 20)
+		{
+			color_type = 1U;
+		}
+		else
+		{
+			color_type = 2U;
+		}
+		GUI_SetColor((color_type == 0U) ? 0x3bc329U :
+					 ((color_type == 1U) ? 0x28d7e1U : 0x1c1cceU));
+		GUI_SetPenSize(9);
+		GUI_DrawLine(x, y - 10, x, y + 10);
+
+		if (cents < 0)
+		{
+			buf[p++] = '-';
+			cents = -cents;
+		}
+		else if (cents > 0)
+		{
+			buf[p++] = '+';
+		}
+		if (cents >= 10)
+		{
+			buf[p++] = (char)('0' + (cents / 10));
+		}
+		buf[p++] = (char)('0' + (cents % 10));
+		buf[p] = '\0';
+	}
+	else
+	{
+		s_row_tuned[idx] = 0U;
+		s_row_shown_x[idx] = STR_CENTER_X;
+		buf[0] = '-';
+		buf[1] = '-';
+		buf[2] = '\0';
+	}
+	GUI_SetPenSize(1);
+	GUI_SetColor(SetUserColor(COLOR_TEXT_LIGHT));
+	GUI_DispStringAt(buf, STR_TEXT_X, y - 12);
+}
+
+static void TunerStringsFullDraw(const TunerDspResult_t *r)
+{
+	static const char *const names[TUNER_DSP_STRINGS] = { "E2", "A2", "D3", "G3", "B3", "E4" };
+	uint8_t i;
+
+	GUI_SetColor(STR_PANEL_BG);
+	GUI_FillRect(STR_PANEL_LEFT, STR_PANEL_TOP, STR_PANEL_RIGHT, STR_PANEL_BOTTOM);
+	GUI_SetFont(&GUI_Font24_ASCII);
+	for (i = 0U; i < TUNER_DSP_STRINGS; i++)
+	{
+		int y = STR_Y0 + (int)i * STR_Y_STEP;
+		s_row_shown_valid[i] = 0U;
+		s_row_tuned[i] = 0U;
+		s_row_shown_x[i] = STR_CENTER_X;
+
+		GUI_SetPenSize(1);
+		GUI_SetColor(SetUserColor(COLOR_TEXT_LIGHT));
+		GUI_DispStringAt((char *)names[i], STR_LABEL_X, y - 12);
+
+		GUI_SetPenSize(2);
+		GUI_SetColor(STR_PANEL_LINE);
+		GUI_DrawLine(STR_LINE_X0, y, STR_LINE_X1, y);
+		GUI_SetColor(STR_PANEL_TICK);
+		GUI_DrawLine(STR_CENTER_X, y - 7, STR_CENTER_X, y + 7);
+
+		TunerStringRowDraw(i, (int)r->str_cents[i], r->str_valid[i], 0U);
+	}
+	GUI_SetPenSize(1);
+}
+
+static void TunerStringsUpdate(const TunerDspResult_t *r)
+{
+	uint8_t i;
+
+	if (s_strum_mode == 0U)
+	{
+		return;
+	}
+	for (i = 0U; i < TUNER_DSP_STRINGS; i++)
+	{
+		if ((r->str_valid[i] != s_row_shown_valid[i]) ||
+			(r->str_cents[i] != s_row_shown_cents[i]))
+		{
+			TunerStringRowDraw(i, (int)r->str_cents[i], r->str_valid[i], 1U);
+		}
+	}
+}
+
+static void TunerApplyResultToHardware(const TunerDspResult_t *r)
+{
+	static const uint8_t base_letter[12] = { 'C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B' };
+	static const uint8_t is_sharp[12] = { 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0 };
+
+	if ((r->valid != 0U) && (r->note < 12U))
+	{
+		HardwareParamter.Tuner.PitchName = (uint32_t)base_letter[r->note];
+		HardwareParamter.Tuner.Sharp = (uint32_t)is_sharp[r->note];
+		HardwareParamter.Tuner.OffsetTarget = (float)r->cents;
+		HardwareParamter.Tuner.Flag = 1U;
+	}
+	else
+	{
+		HardwareParamter.Tuner.PitchName = 0xffU;
+		HardwareParamter.Tuner.Sharp = 0U;
+		HardwareParamter.Tuner.OffsetTarget = 0.0f;
+		HardwareParamter.Tuner.Flag = 0U;
+	}
+}
+
 static void _cbDialog(WM_MESSAGE * pMsg)
 {
 	WM_HWIN hItem;
@@ -638,6 +842,10 @@ static void _cbDialog(WM_MESSAGE * pMsg)
 		{
 			GUI_SetColor(SetUserColor(COLOR_MAIN_LINE));
 			GUI_DrawRoundedRect(TunerFocusRectXY[i][0], TunerFocusRectXY[i][1], TunerFocusRectXY[i][2], TunerFocusRectXY[i][3], 3);
+		}
+		if ((s_strum_mode != 0U) && (s_res_valid != 0U))
+		{
+			TunerStringsFullDraw(&s_res_cache);
 		}
 		break;
 	case WM_NOTIFY_PARENT:
@@ -752,6 +960,7 @@ void TunerWork1ms(void)
 	uint16_t Freq;
 	uint16_t TunerMode;
 	uint32_t Previous_State;
+	TunerDspResult_t res;
 
 	Previous_State = GetPageUpState();
 	if (Previous_State != TUNER_WORK_STATE)
@@ -762,7 +971,58 @@ void TunerWork1ms(void)
 
 	WM_SelectWindow(hWin_Tuner);
 	TunerTouchUserFunc(&Tuner_State);
-	if (HardwareParamter.Tuner.Flag == 1)
+
+	/* Poll the MainDSP Polytune/YIN engine (every ~50 ms while this screen is open). */
+	TunerClientTick();
+	GetTunerRefFre(&Freq);
+	if (TunerClientIsActive())
+	{
+		TunerClientSetA4(Freq);
+	}
+	if (TunerClientTakeResult(&res))
+	{
+		s_res_cache = res;
+		s_res_valid = 1U;
+		TunerApplyResultToHardware(&res);
+		if (res.strummed != 0U)
+		{
+			if (s_strum_mode == 0U)
+			{
+				s_strum_mode = 1U;
+				hItem = WM_GetDialogItem(hWin_Tuner, ID_TEXT_1);
+				WM_HideWindow(hItem);
+				hItem = WM_GetDialogItem(hWin_Tuner, ID_TEXT_2);
+				WM_HideWindow(hItem);
+				hItem = WM_GetDialogItem(hWin_Tuner, ID_BUTTON_2);
+				WM_HideWindow(hItem);
+				Sharp_pre = 0xff;
+				Note_pre = 0xff;
+				TunerStringsFullDraw(&res);
+			}
+			else
+			{
+				TunerStringsUpdate(&res);
+			}
+		}
+		else if (s_strum_mode != 0U)
+		{
+			s_strum_mode = 0U;
+			hItem = WM_GetDialogItem(hWin_Tuner, ID_TEXT_1);
+			WM_ShowWindow(hItem);
+			hItem = WM_GetDialogItem(hWin_Tuner, ID_TEXT_2);
+			WM_ShowWindow(hItem);
+			Sharp_pre = 0xff;
+			Note_pre = 0xff;
+			GUI_SetColor(STR_PANEL_BG);
+			GUI_FillRect(STR_PANEL_LEFT, STR_PANEL_TOP, STR_PANEL_RIGHT, STR_PANEL_BOTTOM);
+		}
+	}
+
+	if (s_strum_mode != 0U)
+	{
+		tuner_flag_pre = 2;
+	}
+	else if (HardwareParamter.Tuner.Flag == 1)
 	{
 		GetTunerNote(&Note);
 		GetTunerSharp(&Sharp);
@@ -849,19 +1109,42 @@ void TunerWork1ms(void)
 
 void TunerWorkInit(void)
 {
+	uint16_t Freq = 440;
+
 	para_rect.x0 = TunerFocusRectXY[0][0];
 	para_rect.y0 = TunerFocusRectXY[0][1];
 	para_rect.x1 = TunerFocusRectXY[1][2];
 	para_rect.y1 = TunerFocusRectXY[1][3];
 
+	s_strum_mode = 0U;
+	s_res_valid = 0U;
+	Sharp_pre = 0xff;
+	Note_pre = 0xff;
+	NoteOffset_pre = 0.0f;
+	Freq_pre = 0;
+	TunerMode_pre = 0;
+	HardwareParamter.Tuner.Flag = 0U;
+	HardwareParamter.Tuner.PitchName = 0xffU;
+	HardwareParamter.Tuner.Sharp = 0U;
+	HardwareParamter.Tuner.OffsetTarget = 0.0f;
+
 	StateSave = GetWorkState();
 	TunerONOFF(1);
 	hWin_Tuner = GUI_CreateDialogBox(_aDialogCreate, GUI_COUNTOF(_aDialogCreate), _cbDialog, WM_HBKWIN, 0, 0);
 	GUI_Exec();
+	GetTunerRefFre(&Freq);
+	TunerClientStart(Freq);
 }
 
 void TunerWorkDeInit(void)
 {
+	TunerClientStop();
+	s_strum_mode = 0U;
+	s_res_valid = 0U;
+	HardwareParamter.Tuner.Flag = 0U;
+	HardwareParamter.Tuner.PitchName = 0xffU;
+	HardwareParamter.Tuner.Sharp = 0U;
+	HardwareParamter.Tuner.OffsetTarget = 0.0f;
 	WorkState(StateSave);
 	GUI_EndDialog(hWin_Tuner, 0);
 }
