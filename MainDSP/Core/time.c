@@ -13,6 +13,9 @@ uint32_t Timer2TaskInit(uint16_t StartTime_us)
 	uint32_t ipg_clock_hz=0;
 	ipg_clock_hz = CLOCK_GetFreq(kCLOCK_IpgClk);
 
+	/* Timer2 (QTMR2) clock gate is OFF in the DSP boot CCGR6; enable it before touching TMR2. */
+	CLOCK_EnableClock(kCLOCK_Timer2);
+
 	QTMR_Deinit(TMR2, kQTMR_Channel_0);
 
     QTMR_GetDefaultConfig(&qtmrConfig);

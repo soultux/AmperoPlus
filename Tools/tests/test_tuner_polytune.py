@@ -229,6 +229,7 @@ class TestTunerPolytune(unittest.TestCase):
         self.assertIn("void TMR2_IRQHandler(void)", dsp_time)
         self.assertIn("TunerDspProcess()", dsp_time)
         self.assertIn("NVIC_SetPriority(TMR2_IRQn, 7)", dsp_time)
+        self.assertIn("CLOCK_EnableClock(kCLOCK_Timer2)", dsp_time)
 
         dsp_main = (REPO_ROOT / "MainDSP" / "Core" / "main.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("Timer2TaskInit(1000)", dsp_main)
@@ -266,7 +267,7 @@ class TestTunerPolytune(unittest.TestCase):
         self.assertIn("s_strum_mode", screen)
 
         mcu_cfg = (REPO_ROOT / "MainMCU" / "Config" / "config.h").read_text(encoding="utf-8", errors="replace")
-        self.assertIn('DISPLAY_VERSIONS "V2.2 Ampero+ ChampsLab B016"', mcu_cfg)
+        self.assertIn('DISPLAY_VERSIONS "V2.2 Ampero+ ChampsLab B017"', mcu_cfg)
 
         dsp_proj = (REPO_ROOT / "MainDSP" / "Project" / "MainDSP.uvprojx").read_text(encoding="utf-8", errors="replace")
         for name in ("tuner_engine.c", "polytune.c", "pitch.c", "rfft.c"):
