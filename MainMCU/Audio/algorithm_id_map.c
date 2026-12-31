@@ -428,30 +428,38 @@ const uint16_t Encode_AlgorCun[MAX_ALGOR_NUM] = {
 
 uint16_t AlgorNumberToEncode(uint16_t Paratype, uint16_t algorNumber, uint16_t *algorEncode)
 {
-#line 432
-	_assert_(Paratype < MAX_ALGOR_NUM);
-	_assert_(algorNumber < Encode_AlgorCun[Paratype]);
-	_assert_(algorEncode);
-#line 391
+	/* Build 026: never assert on a bad slot/effect coming from a remapped
+	 * Any-Effect preset, stale user preset, EXP/Quick-Access target or PC-editor
+	 * export. Return a safe "unmapped" result instead of crashing the pedal. */
+	if ((Paratype >= MAX_ALGOR_NUM) || (algorEncode == NULL))
+	{
+		if (algorEncode != NULL)
+		{
+			*algorEncode = 0U;
+		}
+		return 1U;
+	}
 
 	const uint16_t *AlgorTab = EncodeTab[Paratype];
-	if (AlgorTab != NULL)
+	if ((AlgorTab != NULL) && (algorNumber < Encode_AlgorCun[Paratype]))
 	{
 		*algorEncode = AlgorTab[algorNumber];
-		return 0;
+		return 0U;
 	}
-	else
-	{
-		return 1;
-	}
+	*algorEncode = 0U;
+	return 1U;
 }
 
 uint16_t AlgorEncodeToNumber(uint16_t Paratype, uint16_t *algorNumber, uint16_t algorEncode)
 {
-#line 470
-	_assert_(Paratype < MAX_ALGOR_NUM);
-	_assert_(algorNumber);
-#line 410
+	if ((Paratype >= MAX_ALGOR_NUM) || (algorNumber == NULL))
+	{
+		if (algorNumber != NULL)
+		{
+			*algorNumber = 0U;
+		}
+		return 1U;
+	}
 
 	const uint16_t *AlgorTab = EncodeTab[Paratype];
 	if (AlgorTab != NULL)
@@ -460,15 +468,11 @@ uint16_t AlgorEncodeToNumber(uint16_t Paratype, uint16_t *algorNumber, uint16_t 
 		{
 			if (AlgorTab[i] == algorEncode)
 			{
-				*algorNumber = i;
-				return 0;
+				*algorNumber = (uint16_t)i;
+				return 0U;
 			}
 		}
-		*algorNumber = 0;
-		return 1;
 	}
-	else
-	{
-		return 1;
-	}
+	*algorNumber = 0U;
+	return 1U;
 }

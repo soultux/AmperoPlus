@@ -1150,13 +1150,19 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			if(	presetPara->EXPTargetAlgorCurve        	[j][i] >=255)
 				presetPara->EXPTargetAlgorCurve        	[j][i] = 0;
 
+			AlgorEncode[0] = 0;
 			if(presetPara->EXPTargetAlgorMode         	[j][i] >=255)
 			{                                            
 				 presetPara->EXPTargetAlgorMode         [j][i] = 0;
 			}
 			else
 			{
-				AlgorNumberToEncode(presetPara->EXPTargetAlgorMode[j][i], presetPara->EXPTargetAlgorEffect[j][i], AlgorEncode);
+				uint16_t cat = presetPara->EXPTargetAlgorMode[j][i];
+				if (cat < EXT_SLOTS_COUNT)
+				{
+					cat = (uint16_t)GetSlotCategory((uint8_t)cat);
+				}
+				AlgorNumberToEncode(cat, presetPara->EXPTargetAlgorEffect[j][i], AlgorEncode);
 				presetPara->EXPTargetAlgorMode         [j][i] += 1;
 			}	
 
@@ -1176,7 +1182,10 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 		uint16_t vaule,maxVaule;
 
 		ArrayPack8(&buff[PresentAddr1ModuleState*2 + (66*j)],presetPara->AlgorOFFON[j]);
-		AlgorNumberToEncode(j, presetPara->LoadAlgorNum[j], AlgorEncode);
+		{
+			uint16_t cat = (uint16_t)GetSlotCategory((uint8_t)j);
+			AlgorNumberToEncode(cat, presetPara->LoadAlgorNum[j], AlgorEncode);
+		}
 		ArrayPack16(&buff[PresentAddr1Effect*2 + (66*j)],AlgorEncode[0]);
 
 		for(i=0;i<ALGOR_PARA_NUM;i++)
@@ -1249,7 +1258,12 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			if(DealVaule16[0] == KNOB_FUNC_PC_MCU[j])
 			{
 				if(KNOB_FUNC_PC_MCU[j] < 9)
-					AlgorNumberToEncode(DealVaule16[0], DealVaule16[1], AlgorEncode);
+				{
+					uint16_t cat = (DealVaule16[0] < EXT_SLOTS_COUNT)
+					             ? (uint16_t)GetSlotCategory((uint8_t)DealVaule16[0])
+					             : DealVaule16[0];
+					AlgorNumberToEncode(cat, DealVaule16[1], AlgorEncode);
+				}
 				DealVaule16[0] = j;
 				j=12;
 			}
@@ -1371,13 +1385,17 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 			if(ExpMin[i]	>=255)	ExpMin[i]	 = 0;
 			if(ExpMax[i]	>=255)	ExpMax[i] 	 = 0;
 			if(ExpCurve[i]	>=255)	ExpCurve[i]	 = 0;
+			AlgorEncode[0] = 0;
 			if(ExpParatype[i]>=255) 
 			{
 				ExpParatype[i] = 0;
 			}
 			else
 			{
-				AlgorNumberToEncode(ExpParatype[i], ExpEffect[i], AlgorEncode);
+				uint16_t cat = (ExpParatype[i] < EXT_SLOTS_COUNT)
+				             ? (uint16_t)GetSlotCategory((uint8_t)ExpParatype[i])
+				             : ExpParatype[i];
+				AlgorNumberToEncode(cat, ExpEffect[i], AlgorEncode);
 				ExpParatype[i] = ExpParatype[i] + 1;
 			}
 
@@ -1399,7 +1417,7 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 		GetAlgor(j, Algor, Offon);
 
 		ArrayPack8(&buff[PresentAddr1ModuleState*2 + (66*j)],Offon[0]);
-		AlgorNumberToEncode(j, Algor[0], AlgorEncode);
+		AlgorNumberToEncode((uint16_t)GetSlotCategory((uint8_t)j), Algor[0], AlgorEncode);
 		ArrayPack16(&buff[PresentAddr1Effect*2 + (66*j)],AlgorEncode[0]);
 
 		for(i=0;i<ALGOR_PARA_NUM;i++)
@@ -1476,7 +1494,12 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 			if(Paratype[0] == KNOB_FUNC_PC_MCU[j])
 			{
 				if(KNOB_FUNC_PC_MCU[j] < 9)
-					AlgorNumberToEncode(Paratype[0], Effect[0], AlgorEncode);
+				{
+					uint16_t cat = (Paratype[0] < EXT_SLOTS_COUNT)
+					             ? (uint16_t)GetSlotCategory((uint8_t)Paratype[0])
+					             : Paratype[0];
+					AlgorNumberToEncode(cat, Effect[0], AlgorEncode);
+				}
 				Paratype[0] = j;
 				j=12;
 			}
@@ -2388,7 +2411,12 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 				DealVaule16[0] = (midiAddr - EXP1_TARGET1)/3;
 
 				SendDataBuff[0] = Paratype[DealVaule16[0]];
-				AlgorNumberToEncode(Paratype[DealVaule16[0]], Effect[DealVaule16[0]], AlgorEncode);
+				{
+					uint16_t cat = (Paratype[DealVaule16[0]] < EXT_SLOTS_COUNT)
+					             ? (uint16_t)GetSlotCategory((uint8_t)Paratype[DealVaule16[0]])
+					             : Paratype[DealVaule16[0]];
+					AlgorNumberToEncode(cat, Effect[DealVaule16[0]], AlgorEncode);
+				}
 				SendDataBuff[1] = (AlgorEncode[0]>>8)&0xff;
 				SendDataBuff[2] = AlgorEncode[0]&0xff;
 				SendDataBuff[3] = ParaNum[DealVaule16[0]];
@@ -2457,7 +2485,12 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 				DealVaule16[0] = (midiAddr - EXP2_TARGET1)/3;
 
 				SendDataBuff[0] = Paratype[DealVaule16[0]];
-				AlgorNumberToEncode(Paratype[DealVaule16[0]], Effect[DealVaule16[0]], AlgorEncode);
+				{
+					uint16_t cat = (Paratype[DealVaule16[0]] < EXT_SLOTS_COUNT)
+					             ? (uint16_t)GetSlotCategory((uint8_t)Paratype[DealVaule16[0]])
+					             : Paratype[DealVaule16[0]];
+					AlgorNumberToEncode(cat, Effect[DealVaule16[0]], AlgorEncode);
+				}
 				SendDataBuff[1] = (AlgorEncode[0]>>8)&0xff;
 				SendDataBuff[2] = AlgorEncode[0]&0xff;
 				SendDataBuff[3] = ParaNum[DealVaule16[0]];

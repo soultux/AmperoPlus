@@ -3132,9 +3132,16 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 
 	for(int i=0;i<(MAX_ALGOR_NUM-3);i++)
 	{
-		while(AlgorEncodeToNumber(i, &algorNum, PresetParaTemp.LoadAlgorNum[i]) == 1)
+		uint16_t tries = 0U;
+		while ((AlgorEncodeToNumber(i, &algorNum, PresetParaTemp.LoadAlgorNum[i]) == 1) &&
+		       (PresetParaTemp.LoadAlgorNum[i] > 0U) && (tries < 16U))
 		{
 			PresetParaTemp.LoadAlgorNum[i]--;
+			tries++;
+		}
+		if (AlgorEncodeToNumber(i, &algorNum, PresetParaTemp.LoadAlgorNum[i]) == 1)
+		{
+			algorNum = 0U;
 		}
 		PresetParaTemp.LoadAlgorNum[i] = algorNum;
 	}

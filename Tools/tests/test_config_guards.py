@@ -306,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B025")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B026")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -449,6 +449,22 @@ class TestConfigGuards(unittest.TestCase):
         self.assertNotIn("arm_rfft_fast_f32(&st->rfft", pw)
         self.assertNotIn("arm_rfft_fast_init_f32", pw)
         self.assertNotIn("host_rfft", pw)
+
+    def test_b026_algor_encode_bounds_safe(self):
+        """Build 026: AlgorNumberToEncode never asserts on stale/remapped slot
+        effect IDs or out-of-range Paratype; callers get a safe unmapped result."""
+        src = (REPO_ROOT / "MainMCU" / "Audio" / "algorithm_id_map.c").read_text(encoding="utf-8", errors="replace")
+        start = src.index("uint16_t AlgorNumberToEncode(")
+        end = src.index("uint16_t AlgorEncodeToNumber(", start)
+        fn = src[start:end]
+        self.assertNotIn("_assert_", fn)
+        self.assertIn("Paratype >= MAX_ALGOR_NUM", fn)
+        self.assertIn("algorNumber < Encode_AlgorCun[Paratype]", fn)
+        self.assertIn("*algorEncode = 0U", fn)
+        start2 = src.index("uint16_t AlgorEncodeToNumber(")
+        fn2 = src[start2:]
+        self.assertNotIn("_assert_", fn2)
+        self.assertIn("Paratype >= MAX_ALGOR_NUM", fn2)
 
     def test_b024_save_guard(self):
         """Build 024: SavePara never passes out-of-range/sentinel IDs to

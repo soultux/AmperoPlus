@@ -132,7 +132,8 @@ void ReturnKnobControl(uint8_t Knob,
 		{
 			if(i>=3)
 			{
-				AlgorNumberToEncode(Paratype, Effect, algorEncode);
+				uint16_t cat = (Paratype < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)Paratype) : Paratype;
+				AlgorNumberToEncode(cat, Effect, algorEncode);
 			}
 			else
 			{
@@ -319,7 +320,10 @@ void ReturnEXPControlAlgorTarget( uint16_t EXP_Num,
 		else
 		{
 			SendDataBuff[0] = Paratype[temp] + 1;
-			AlgorNumberToEncode(Paratype[temp], Effect[temp], &algorEncode);
+			{
+				uint16_t cat = (Paratype[temp] < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)Paratype[temp]) : Paratype[temp];
+				AlgorNumberToEncode(cat, Effect[temp], &algorEncode);
+			}
 			SendDataBuff[1] = (algorEncode >> 8) & 0xff;
 			SendDataBuff[2] = algorEncode & 0xff;
 			SendDataBuff[3] = ParaNum[temp];
@@ -342,7 +346,10 @@ void send_pedal_algo_target_to_pc(uint16_t which_pedal, uint8_t target_index, ui
 	else
 	{
 		SendDataBuff[0] = algo_type_index + 1;
-		AlgorNumberToEncode(algo_type_index, algo_index, &algorEncode);
+		{
+			uint16_t cat = (algo_type_index < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)algo_type_index) : algo_type_index;
+			AlgorNumberToEncode(cat, algo_index, &algorEncode);
+		}
 		SendDataBuff[1] = (algorEncode >> 8) & 0xff;
 		SendDataBuff[2] = algorEncode & 0xff;
 		SendDataBuff[3] = para_index;

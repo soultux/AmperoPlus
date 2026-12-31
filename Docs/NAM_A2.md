@@ -1,4 +1,4 @@
-# NAM A2 Lite / A2 Slimmable Support for Hotone Ampero Mini (Build 025)
+# NAM A2 Lite / A2 Slimmable Support for Hotone Ampero Mini (Build 025 / 026)
 
 This firmware adds native real-time **Neural Amp Modeler (NAM) WaveNet** inference (v0.5 / v0.6 /
 v0.7, including **SlimmableContainer** captures such as TONE3000 v0.7 exports) on the Ampero Mini's
@@ -111,7 +111,7 @@ reference in a full preset (CAB/IR, delay, reverb share the DSP).
     (`uint8`), `leaky_slopes_fp16[24]` (`uint16` fp16 bits)
 - `0x338` (`824`): weight payload (`num_weights × 2 B` fp16 or `× 4 B` fp32)
 
-> **Build 025 note:** format version changed from v1 (264-byte header) to **v2 (824-byte header)**.
+> **Build 025/026 note:** format version changed from v1 (264-byte header) to **v2 (824-byte header)**.
 > Existing `.nama2` v1 files / old Flash uploads are rejected by the new firmware; reconvert and
 > re-upload your `.nam` files with the updated `Tools/nam_tool.py`. NAM presets themselves remain
 > valid (they reference AMP model 60..67 and are unaffected).
