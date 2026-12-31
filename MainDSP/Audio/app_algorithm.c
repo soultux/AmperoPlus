@@ -326,7 +326,7 @@ void native_fx_poll_all(void)
         vt = (const EffectVTable_t *)algorithm_list[i].native_vtable;
         if (vt->poll)
         {
-            vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].tmp_param_val,
+            vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].param_val,
                      (uint16_t *)&_param.tap_tempo);
         }
     }
@@ -608,6 +608,8 @@ void algorithm_list_load(void)
 #if ALGORITHM_TEST == 1
     testAlgorithmInit(algorithm_list[0].param_val, (uint16_t *)&_param.tap_tempo);
 #endif
+
+    app_modulators_sync_all();
 
     preset_cmd_flag = 0;
     preset_force_flag = 0;

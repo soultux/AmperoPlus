@@ -260,14 +260,15 @@ static uint8_t SPI_SendData(uint8_t *data, uint32_t size, uint8_t flag)
 int spi_error_cnt = 0;
 
 static uint8_t SPI_StartRxData(uint8_t *data, uint32_t size, uint8_t flag)
-{       
-    if(ReceiveData(data, size, flag))
+{
+    uint8_t err = ReceiveData(data, size, flag);
+    if(err)
     {
-		spi_error_cnt++;
+        spi_error_cnt++;
         H_Delay(50);
     }
 
-	return 0;
+    return err;
 }
 
 static void SPI_PackageData(uint8_t *pack, uint8_t cmd, uint32_t addr, const uint16_t size)
@@ -638,11 +639,17 @@ uint8_t ADSP_LoadIRData(uint8_t *IRData, uint32_t Size)
             SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_LOAD_IR_DATA, SPI_BUFF_LEN);
 
             if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
+            {
+                ack = 0;
                 goto _exit;
+            }
 
             SPI_delay(100);
             if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
+            {
+                ack = 0;
                 goto _exit;
+            }
 
             ack = SPI_RecPack[MIDI_HEAD_SIZE];
             if(!SPI_ParseData(SPI_RecPack, ADDR_LOAD_IR_DATA, SPI_BUFF_LEN) || !ack)
@@ -692,11 +699,17 @@ uint8_t ADSP_ReadIRData(uint8_t *IRData, uint32_t *Size)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_READ_IR_DATA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        {
+            ack = 0;
+            goto _exit;
+        }
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        {
+            ack = 0;
+            goto _exit;
+        }
 
         if(SPI_ParseData(SPI_RecPack, ADDR_READ_IR_DATA, SPI_BUFF_LEN))
         {
@@ -756,11 +769,17 @@ uint8_t ADSP_LoadCloneData(uint8_t *CloneData, uint32_t Size)
             SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_LOAD_CLONE_DATA, SPI_BUFF_LEN);
 
             if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
+            {
+                ack = 0;
                 goto _exit;
+            }
 
             SPI_delay(100);
             if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
+            {
+                ack = 0;
                 goto _exit;
+            }
 
             ack = SPI_RecPack[MIDI_HEAD_SIZE];
             if(!SPI_ParseData(SPI_RecPack, ADDR_LOAD_CLONE_DATA, SPI_BUFF_LEN) || !ack)
@@ -1098,11 +1117,17 @@ uint8_t ADSP_ReadCloneData(uint8_t *CloneData, uint32_t *Size)
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_READ_CLONE_DATA, SPI_BUFF_LEN);
 
         if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        {
+            ack = 0;
+            goto _exit;
+        }
 
         SPI_delay(100);
         if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        {
+            ack = 0;
+            goto _exit;
+        }
 
         if(SPI_ParseData(SPI_RecPack, ADDR_READ_CLONE_DATA, SPI_BUFF_LEN))
         {
@@ -1220,12 +1245,10 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
 
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
-        if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         SPI_delay(100);
-        if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1265,12 +1288,10 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
 
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
-        if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         SPI_delay(100);
-        if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1310,12 +1331,10 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
 
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
-        if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         SPI_delay(100);
-        if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1355,12 +1374,10 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
 
         SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
-        if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         SPI_delay(100);
-        if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+        if (SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
         if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
         {
@@ -1407,12 +1424,10 @@ uint8_t ADSP_SetPresetPara(ADSPSharePara_t PresetData)
 
             SPI_PackageData(SPI_SendPack, MIDI_REQUEST_DATA, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN);
 
-            if(SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+            if (SPI_SendData(SPI_SendPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
             SPI_delay(100);
-            if(SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1))
-        goto _exit;
+            if (SPI_StartRxData(SPI_RecPack, SPI_BUFF_LEN, 1)) { ack = 0; goto _exit; }
 
             if(SPI_ParseData(SPI_RecPack, ADDR_SET_PRESET_PARA, SPI_BUFF_LEN))
             {

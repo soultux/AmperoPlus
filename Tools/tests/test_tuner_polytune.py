@@ -267,7 +267,7 @@ class TestTunerPolytune(unittest.TestCase):
         self.assertIn("s_strum_mode", screen)
 
         mcu_cfg = (REPO_ROOT / "MainMCU" / "Config" / "config.h").read_text(encoding="utf-8", errors="replace")
-        self.assertIn('DISPLAY_VERSIONS "V2.2 Ampero+ ChampsLab B028"', mcu_cfg)
+        self.assertIn('DISPLAY_VERSIONS "V2.2 Ampero+ ChampsLab B029"', mcu_cfg)
 
         dsp_proj = (REPO_ROOT / "MainDSP" / "Project" / "MainDSP.uvprojx").read_text(encoding="utf-8", errors="replace")
         for name in ("tuner_engine.c", "polytune.c", "pitch.c", "rfft.c"):

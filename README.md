@@ -6,13 +6,13 @@
 
 <p align="center">
   <strong>MAX POWER. MINI SIZE.</strong><br>
-  <em>Experimental, AI-assisted community firmware fork · Build 028</em>
+  <em>Experimental, AI-assisted community firmware fork · Build 029</em>
 </p>
 
 <p align="center">
-  <img alt="Firmware" src="https://img.shields.io/badge/firmware-Build%20028%20%C2%B7%20Ampero%2B-2FA4BD?style=for-the-badge&amp;labelColor=11202D">
+  <img alt="Firmware" src="https://img.shields.io/badge/firmware-Build%20029%20%C2%B7%20Ampero%2B-2FA4BD?style=for-the-badge&amp;labelColor=11202D">
   <img alt="Base" src="https://img.shields.io/badge/base-Hotone%20V2.2-F2A33A?style=for-the-badge&amp;labelColor=11202D">
-  <img alt="Host tests" src="https://img.shields.io/badge/host%20tests-75%2F75%20passing-2E9E6B?style=for-the-badge&amp;labelColor=11202D">
+  <img alt="Host tests" src="https://img.shields.io/badge/host%20tests-69%2F69%20passing-2E9E6B?style=for-the-badge&amp;labelColor=11202D">
   <img alt="Status" src="https://img.shields.io/badge/status-experimental%20%C2%B7%20use%20at%20your%20own%20risk-C0392B?style=for-the-badge&amp;labelColor=11202D">
 </p>
 
@@ -37,16 +37,16 @@
 
 Hey — welcome to the lab! 👋
 
-**Ampero+** is a community exploration of what the **Hotone Ampero Mini** can do once you open the hood. It is built as a fork of Hotone Labs' source-available **V2.2** firmware release and has grown through 28 builds of new DSP, new UI, new control options and new ways to play: any effect in any block, zero-latency snapshots, 4×4 modulators, polyphonic pitch shifting, circuit-modeled drives, NAM A2 Lite amp captures, a 6-string Polytune, deep MIDI control, and a desktop emulator with a macOS AU plugin.
+**Ampero+** is a community exploration of what the **Hotone Ampero Mini** can do once you open the hood. It is built as a fork of Hotone Labs' source-available **V2.2** firmware release and has grown through 29 builds of new DSP, new UI, new control options and new ways to play: any effect in any block, zero-latency snapshots, 4×4 modulators, polyphonic pitch shifting, circuit-modeled drives, NAM A2 Lite amp captures, a 6-string Polytune, deep MIDI control, and a desktop emulator with a macOS AU plugin.
 
 Everything here is shared in the spirit of learning and tone-chasing. Read it, build it, bend it — just remember the big red box above.
 
 | | |
 | :--- | :--- |
 | **Base** | Hotone Ampero Mini V2.2 source release ([`hotonelabs/AmperoMini`](https://github.com/hotonelabs/AmperoMini)) |
-| **Latest documented build** | **Build 028** — on-device tag `V2.2 Ampero+ ChampsLab B028` |
-| **Flashable package** | `Tools/Output/Ampero_Plus_ChampsLab_Build028.bin` — generated locally, `.bin` files are git-ignored |
-| **Host test suite** | **75/75 passing** (`make test`) |
+| **Latest documented build** | **Build 029** — on-device tag `V2.2 Ampero+ ChampsLab B029` |
+| **Flashable package** | `Tools/Output/Ampero_Plus_ChampsLab_Build029.bin` — generated locally, `.bin` files are git-ignored |
+| **Host test suite** | **69/69 passing** (`make test`) |
 | **License** | Source Available, non-commercial (Hotone Audio) + MIT for waveod-derived files |
 
 ---
@@ -157,7 +157,7 @@ USB-C **class-compliant USB MIDI** (no drivers) with a full control map, plus an
 - **Boot splash:** 800×480 animated GIF, **48 frames**, 1.92 s on the pedal — “AMPERO MINI // CUSTOM FIRMWARE”, signal-wave emblem, **AMPERO+** with an amber “+”, “MAX POWER. MINI SIZE.”, and the 9 signal-chain pills. Only the wave strip (`y = 111..190`) changes between frames; the rest is a static base frame. The firmware version is drawn on top by the MCU.
 - **Default theme “Ampero+” (skin 0):** deep navy background `#0B101B`, slate panels `#11202D` / `#182B3C`, cyan primary controls, amber highlights, cool light-grey text `#EDEAE8`. The other 7 skins (Red, Blue, Purple, Cyan, Green, Orange, Burg. Mist) remain selectable in **Global › Display**.
 - **Snapshot pills** highlight in cyan to match the theme; **footswitch LEDs** are blue by default and the TAP tempo LED flashes cyan/green in time.
-- **Version and About:** the build's `DISPLAY_VERSIONS` tag (e.g. `V2.2 Ampero+ ChampsLab B028` for Build 028) is shown in the splash footer, **Global › About** and the hardware test screen.
+- **Version and About:** the build's `DISPLAY_VERSIONS` tag (e.g. `V2.2 Ampero+ ChampsLab B029` for Build 029) is shown in the splash footer, **Global › About** and the hardware test screen.
 
 **How it works:** `Assets/Power_ON.gif` is embedded into `MainMCU/GUI/Assets/Images/Power_ON.c` by [`Tools/splash_tool.py`](Tools/splash_tool.py) (`build Assets/Power_ON.gif --pad-black --install`), which validates the GIF (GIF89a, 256-color global palette, first full frame + delta frames, no interlace) and keeps `power_on_screen.c`'s extern size in sync. emWin decodes frames on the fly from flash — no extra RAM — and the delta frames only compress the wave strip (~13–14 KB per frame). The splash screen with `Power_ON.orig.gif` is the stock reference.
 
@@ -202,7 +202,7 @@ Formats and safe-editing workflows are described in [`Docs/BIN_FORMATS.md`](Docs
 
 - **Live DSP load meter** on Home/Edit with real-time CPU % and a colour-coded bar (green → amber → red overload warning), plus per-slot profiling (`DSP_PROFILE_SLOTS=1`, see [`Docs/DSP_PROFILING.md`](Docs/DSP_PROFILING.md)).
 - **Cortex-M7 tuning:** 32-byte burst `memcpy`/`memset` for fast emWin UI rendering, FMA contraction and `-O3` on hot audio files, `-Os` on the rest to stay inside the stock 141 KB `FIRMWARE_ROM` window.
-- **Optimizations in Builds 022–028:** Morning Glory clipping tabulated + inlined (`-O3`) with incremental knob rebuilds (debounced, spread over blocks to avoid DSP spikes), TS808 Green Drive inlined `-O3`, stock Detune model IDs overridden by a native optimized engine, Poly Whammy memory/hop improvements plus an in-place radix-4 real FFT with DTCM twiddles; Build 024 hardens preset save against invalid/0xFFFF algorithm IDs and rolls back failed slot category changes; Build 025 adds NAM v0.7 / SlimmableContainer support (up to 24 layers, per-layer kernels/activations/gating, causal Conv1D head) with the DSP hot core still at `-O3` and cold paths at `-Os`; Build 026 makes `AlgorNumberToEncode`/`AlgorEncodeToNumber` bounds-safe (no more line-433 asserts from remapped slots, EXP/Quick-Access targets or PC-editor export); Build 027 fixes PC-editor sync/export of remapped Any-Effect presets (uses the exported preset's ext-slots map and correct category for GetPareNum/JudgeSyncProc); Build 028 makes stock-PC-Editor export stock-compatible (safe placeholder model 0 for native/NAM/remapped slots so the editor always opens and lists parameters, while the pedal keeps the real preset).
+- **Optimizations and fixes in Builds 022–029:** Morning Glory clipping tabulated + inlined (`-O3`) with incremental knob rebuilds (debounced, spread over blocks to avoid DSP spikes), TS808 Green Drive inlined `-O3`, stock Detune model IDs overridden by a native optimized engine, Poly Whammy memory/hop improvements plus an in-place radix-4 real FFT with DTCM twiddles; Build 024 hardens preset save against invalid/0xFFFF algorithm IDs and rolls back failed slot category changes; Build 025 adds NAM v0.7 / SlimmableContainer support (up to 24 layers, per-layer kernels/activations/gating, causal Conv1D head) with the DSP hot core still at `-O3` and cold paths at `-Os`; Build 026 makes `AlgorNumberToEncode`/`AlgorEncodeToNumber` bounds-safe (no more line-433 asserts from remapped slots, EXP/Quick-Access targets or PC-editor export); Build 027 fixes PC-editor sync/export of remapped Any-Effect presets (uses the exported preset's ext-slots map and correct category for GetPareNum/JudgeSyncProc); Build 028 makes stock-PC-Editor export stock-compatible (safe placeholder model 0 for native/NAM/remapped slots so the editor always opens and lists parameters, while the pedal keeps the real preset); Build 029 fixes a DSP hang/black diagnostic screen/loud noise when switching presets (staged incoming parameters could leak into the still-active effect through the modulators/poll path, e.g. Harmony pitch out of range), makes the modulators use an active-base shadow copy, and hardens SPI error/ACK handling so a failed preset transfer never reports false success.
 - **Build 021 cleanup:** retired Muff Lite and Round Fuzz to free ~14.1 KB of DSP ROM; old presets/Any-Effect maps automatically fall back / migrate (ext-slots v1 → v2).
 - **Notable fixes:** stock ITCM layout restored so legacy blobs and the DSP boot work (Build 018), QTMR2 clock gate for the tuner (Build 017), NR edit freeze (emWin SWIPELIST), Quick Access/EXP slot-vs-category crash, sync-dependent parameters (Custom Trem, Delay Time, Chorus, etc.) across snapshots/preset load/remapped slots, Global EQ 1 kHz step boundary, NAM/AMP arena conflict guard, snapshot model-change clamping, metadata table alignment regression tests.
 - **Host tests:** 69 tests in `Tools/tests/` covering snapshots, ext slots/config guards, Poly Whammy, waveod mods, Zoom effects, nam A2, tuner, splash, MIDI mapping, pack/bank/IR/drum tools and more.
@@ -234,14 +234,14 @@ flowchart LR
 | `0x00620000` (256 KiB) | NAM A2 captures: 8 slots × 32 KiB `.nama2` blobs with header + fp16/fp32 weights + CRC-32 |
 | Stock `PresetPara_t` (556 B) | Untouched — stock presets, PC Editor compatibility and Factory Reset behavior preserved |
 
-**Memory budget (Build 028):**
+**Memory budget (Build 029):**
 
 | Region | Used | Limit | Usage |
 | :--- | ---: | ---: | ---: |
-| MainDSP `FIRMWARE_ROM` (ITCM) | 142,464 B | 144,384 B | 98.67 % |
-| MainDSP `FIRMWARE_RAM` (DTCM) | 85,304 B | 89,088 B | 95.75 % |
+| MainDSP `FIRMWARE_ROM` (ITCM) | 142,544 B | 144,384 B | 98.73 % |
+| MainDSP `FIRMWARE_RAM` (DTCM) | 85,576 B | 89,088 B | 96.06 % |
 | MainDSP `VOIDEO_SDRAM` | 2,627,888 B | 3,997,696 B | 65.74 % |
-| MainMCU `FIRMWARE_ROM` | 324,508 B | 325,888 B | 99.58 % |
+| MainMCU `FIRMWARE_ROM` | 324,700 B | 325,888 B | 99.64 % |
 | MainMCU `FIRMWARE_RAM` | 104,308 B | 110,592 B | 94.32 % |
 
 The budget is tight — especially MCU ROM (~3.2 KB free) and DSP RAM/ROM — which is why new features go to SDRAM or reclaimed regions, why unused drives were retired, and why every release carries a host test suite.
@@ -283,10 +283,10 @@ make -j8 pack              # outputs Tools/Output/Ampero_Plus_firmware_<version>
 make test                  # host tests, 69/69 expected
 ```
 
-To produce the exact Build 028 package (stock factory bank):
+To produce the exact Build 029 package (stock factory bank):
 
 ```bash
-make -j4 pack PACK_ARGS="--output Tools/Output/Ampero_Plus_ChampsLab_Build028.bin"
+make -j4 pack PACK_ARGS="--output Tools/Output/Ampero_Plus_ChampsLab_Build029.bin"
 ```
 
 On Windows with Keil: build the `Firmware` target for `MainDSP` and `MainMCU`, then run `Tools/pack_usb.cmd` (Python 3.8+).
@@ -295,7 +295,7 @@ On Windows with Keil: build the `Firmware` target for `MainDSP` and `MainMCU`, t
 
 1. Download and install the **Hotone Ampero Mini PC Editor** from [hotone.com](https://www.hotone.com/) (Software section at the bottom of the page).
 2. Back up your presets, connect the pedal via USB-C and open the firmware update function in the editor.
-3. Select the generated `.bin` from `Tools/Output/` (e.g. `Ampero_Plus_ChampsLab_Build028.bin`) and follow the prompts. Do not disconnect or power off while updating.
+3. Select the generated `.bin` from `Tools/Output/` (e.g. `Ampero_Plus_ChampsLab_Build029.bin`) and follow the prompts. Do not disconnect or power off while updating.
 4. On boot you should see the animated **AMPERO+** splash and the version footer; check **Global › About** as well. The USB device will now enumerate as **Ampero+**.
 
 ### 3. Build the desktop emulator / AU plugin (macOS)

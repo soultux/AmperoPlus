@@ -299,6 +299,9 @@ uint8_t SendData(uint8_t *data, uint32_t len, uint8_t flag)
 				if((GetSysTime() - Time1)>1000)
 				{
 					lpspiState = 0;
+					LPSPI_DisableDMA(LPSPI1, kLPSPI_RxDmaEnable | kLPSPI_TxDmaEnable);
+					LPSPI_Enable(LPSPI1, false);
+					LPSPI_CS_SET();
 					return 1;
 				}
 				__NOP();
@@ -317,7 +320,6 @@ uint8_t SendData(uint8_t *data, uint32_t len, uint8_t flag)
 
 uint8_t ReceiveData(uint8_t *data, uint32_t len, uint8_t flag)
 {
-	uint8_t _err = 0;
 	if(lpspiState == 0)
 	{
 		uint32_t Time1 = GetSysTime();
@@ -328,8 +330,7 @@ uint8_t ReceiveData(uint8_t *data, uint32_t len, uint8_t flag)
 			if((GetSysTime() - Time1) > 50)
 			{
 				__NOP();
-			    _err = 1;
-				break;
+				return 1;
 			}
 		}
 		LPSPI_CS_RESET();
@@ -358,6 +359,9 @@ uint8_t ReceiveData(uint8_t *data, uint32_t len, uint8_t flag)
 				if((GetSysTime() - Time1)>1000)
 				{
 					lpspiState = 0;
+					LPSPI_DisableDMA(LPSPI1, kLPSPI_RxDmaEnable | kLPSPI_TxDmaEnable);
+					LPSPI_Enable(LPSPI1, false);
+					LPSPI_CS_SET();
 					return 1;
 				}
 				__NOP();
@@ -369,7 +373,7 @@ uint8_t ReceiveData(uint8_t *data, uint32_t len, uint8_t flag)
 
 		LPSPI_CS_SET();
 
-		return _err;
+		return 0;
 	}
 	else
 		return 1;

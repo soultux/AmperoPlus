@@ -997,6 +997,7 @@ static int Process1(msg_struct *msg)
                     uint16_t v = s_dsp_snap_stage.deltas[i].value;
                     algorithm_list[s].param_val[p] = v;
                     algorithm_list[s].tmp_param_val[p] = v;
+                    app_modulators_sync_param(s, p, v);
                 }
                 _param.algorithm_vol = s_dsp_snap_stage.patch_vol;
                 _param.tmp_algorithm_vol = s_dsp_snap_stage.patch_vol;
@@ -1161,6 +1162,7 @@ static int Process1(msg_struct *msg)
             else
             {                
                 algorithm_list[algor_type].param_val[para_num] = param_val;
+                app_modulators_sync_param((uint8_t)algor_type, (uint8_t)para_num, param_val);
             }
             break;
         case ADDR_SET_TAMTEMPO:

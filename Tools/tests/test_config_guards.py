@@ -195,10 +195,20 @@ class TestConfigGuards(unittest.TestCase):
             self.assertIn(macro, mcu_spi)
             self.assertIn(val, dsp_app_h)
             self.assertIn(val, mcu_spi)
-        # Engine runs before the audio chain and reads base params from tmp_param_val
+        # Engine runs before the audio chain. Poll and modulators must use ACTIVE params,
+        # never the staged tmp_param_val of an incoming preset/model.
         alg_c = (root / "MainDSP" / "Audio" / "app_algorithm.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("app_modulators_process(float_audio_buff, AUDIO_FRAME_LEN);", alg_c)
-        self.assertIn("vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].tmp_param_val", alg_c)
+        self.assertIn("vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].param_val", alg_c)
+        self.assertNotIn("vt->poll(algorithm_list[i].dtcm_state, algorithm_list[i].tmp_param_val", alg_c)
+        mod_c = (root / "MainDSP" / "Audio" / "app_modulators.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("s_mod_base[i][j] = algorithm_list[i].param_val[j];", mod_c)
+        self.assertNotIn("algorithm_list[i].tmp_param_val", mod_c)
+        dsp_msg = (root / "MainDSP" / "Audio" / "app_msg_process.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("app_modulators_sync_param(s, p, v);", dsp_msg)
+        self.assertIn("app_modulators_sync_param((uint8_t)algor_type, (uint8_t)para_num, param_val);", dsp_msg)
+        dsp_algo = alg_c
+        self.assertIn("app_modulators_sync_all();", dsp_algo)
         # Shared container sizes
         mod_h = (root / "Components" / "Effects" / "modulators.h").read_text(encoding="utf-8", errors="replace")
         self.assertIn("sizeof(PresetModulators_t) == 312U", mod_h)
@@ -306,7 +316,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B028")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B029")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(

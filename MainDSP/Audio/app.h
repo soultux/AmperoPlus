@@ -361,6 +361,8 @@ void msg_process_task(void);
 void native_fx_poll_all(void);
 void app_modulators_init(void);
 void app_modulators_process(const float *audio, uint16_t total_floats);
+void app_modulators_sync_all(void);
+void app_modulators_sync_param(uint8_t slot, uint8_t param, uint16_t value);
 void init_msg(void);
 void WriteMsg(uint32_t addr, __IO uint8_t *data, uint16_t size);
 msg_struct* ReadMsg(void);
