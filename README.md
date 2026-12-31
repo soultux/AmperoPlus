@@ -321,6 +321,7 @@ See [`Docs/BUILD.md`](Docs/BUILD.md) and [`Emulator/README.md`](Emulator/README.
 - [Stock & custom effects index](Docs/Effects/README.md) · [Poly Whammy](Docs/Effects/Custom/poly_whammy.md)
 - [Binary formats & hacking guide](Docs/BIN_FORMATS.md) · [DSP profiling](Docs/DSP_PROFILING.md) · [Resource analysis (Build 020)](Docs/RESOURCE_ANALYSIS_B020.md)
 - [Desktop emulator & DAW plugin](Emulator/README.md) · [GitHub fork & sync notes](Docs/GITHUB_SYNC.md) · [Future modification plans](Docs/MODIFICATION_PLANS.md)
+- [Release 1.0 (Build 029) notes](Docs/BUILD029_NOTES.md) · [PC Editor PC Link v2 request](Docs/PC_LINK_V2_REQUEST.md) · [PC Link v2 firmware analysis](Docs/PC_LINK_V2_ANALYSIS.md)
 
 ### Repository layout
 
