@@ -337,7 +337,6 @@ See [`Docs/BUILD.md`](Docs/BUILD.md) and [`Emulator/README.md`](Emulator/README.
 - [Stock & custom effects index](Docs/Effects/README.md) · [Poly Whammy](Docs/Effects/Custom/poly_whammy.md)
 - [Binary formats & hacking guide](Docs/BIN_FORMATS.md) · [DSP profiling](Docs/DSP_PROFILING.md) · [Resource analysis (Build 020)](Docs/RESOURCE_ANALYSIS_B020.md)
 - [Desktop emulator & DAW plugin](Emulator/README.md) · [GitHub fork & sync notes](Docs/GITHUB_SYNC.md) · [Future modification plans](Docs/MODIFICATION_PLANS.md)
-- [Dependency checksums](Docs/mcu-local-dependencies.sha256)
 
 ### Repository layout
 
@@ -394,7 +393,7 @@ See [`Docs/BUILD.md`](Docs/BUILD.md) and [`Emulator/README.md`](Emulator/README.
 │   ├── Bin/        MCU、DSP 应用镜像及出厂资源
 │   └── Output/     生成的 USB 固件包
 ├── Emulator/       桌面端模拟器与 macOS Audio Unit (AUv2) 插件
-└── Docs/           构建指南、技术架构文档、底层原理文档及依赖校验清单
+└── Docs/           构建指南、技术架构文档、底层原理文档
 ```
 
 ### 技术文档
@@ -409,11 +408,10 @@ See [`Docs/BUILD.md`](Docs/BUILD.md) and [`Emulator/README.md`](Emulator/README.
 - [内置及自定义效果文档索引](Docs/Effects/README.md) · [Poly Whammy 效果说明](Docs/Effects/Custom/poly_whammy.md)
 - [桌面模拟器与 DAW 插件](Emulator/README.md)
 - [未来固件改造与功能规划](Docs/MODIFICATION_PLANS.md)
-- [依赖校验清单](Docs/mcu-local-dependencies.sha256)
 
 ### 依赖说明
 
-两个工程使用 Keil µVision 5 和 Arm Compiler 5.06 update 7。MainMCU 使用 emWin V5.38 和调音器库 `Components/Tuner/tunerlib3.lib`。可用清单中的 `tuner/tunerlib3.lib` 条目核对该库的 SHA-256。[依赖校验清单](Docs/mcu-local-dependencies.sha256)
+两个工程使用 Keil µVision 5 和 Arm Compiler 5.06 update 7。MainMCU 使用 emWin V5.38 和调音器库 `Components/Tuner/tunerlib3.lib`。
 
 ### 一键生成 USB 固件包
 
@@ -465,7 +463,7 @@ This repository makes the two Keil application projects and the USB firmware pac
 │   ├── Bin/        MCU and DSP application images and factory resources
 │   └── Output/     Generated USB firmware packages
 ├── Emulator/       Desktop Ampero Mini emulator and macOS Audio Unit (AUv2) plugin
-└── Docs/           Build guide, architecture docs, low-level internals, and checksums
+└── Docs/           Build guide, architecture docs, low-level internals
 ```
 
 ### Documentation
@@ -480,11 +478,10 @@ This repository makes the two Keil application projects and the USB firmware pac
 - [Stock & Custom Effects Index](Docs/Effects/README.md) · [Poly Whammy Docs](Docs/Effects/Custom/poly_whammy.md)
 - [Desktop Emulator & DAW Plugin](Emulator/README.md)
 - [Future Firmware Modification Plans (Roadmap)](Docs/MODIFICATION_PLANS.md)
-- [Dependency Checksums](Docs/mcu-local-dependencies.sha256)
 
 ### Dependencies
 
-Both projects use Keil µVision 5 and Arm Compiler 5.06 update 7. MainMCU uses emWin V5.38 and the tuner library at `Components/Tuner/tunerlib3.lib`. To verify the library, compare its SHA-256 with the `tuner/tunerlib3.lib` entry in the checksum list. [Dependency checksums](Docs/mcu-local-dependencies.sha256)
+Both projects use Keil µVision 5 and Arm Compiler 5.06 update 7. MainMCU uses emWin V5.38 and the tuner library at `Components/Tuner/tunerlib3.lib`.
 
 ### One-click USB firmware packaging
 
