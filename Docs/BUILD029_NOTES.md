@@ -1,4 +1,4 @@
-# Build 029 — correção do travamento do DSP na troca de preset
+# Release 1.0 (Build 029) — correção do travamento do DSP na troca de preset
 
 ## Sintoma reportado
 No Build 028, ir de **P01-1** (`WelcomeToAmpero`) → `preset--` → **F33-3**
@@ -59,4 +59,4 @@ Outros caminhos até F33-2/F33-3 funcionavam.
 - **`V2.2 Ampero+ ChampsLab B029`**.
 - `Ampero_Plus_ChampsLab_Build029.bin` — 7.881.472 bytes — SHA-256
   `a4b440e469aa2ec64a9a14513e0cbbb09baf444282ecb413f7e20c5896262bf4`
-- Release único: `v2.2-b029` (`Ampero_Plus_ChampsLab_Build029.bin`).
+- **Release 1.0**: único release publicado, tag `v1.0` (`Ampero_Plus_ChampsLab_1.0.bin`, mesmo binário/hash do Build 029). As releases antigas (B023–B028) foram removidas do GitHub; o histórico permanece no git.
