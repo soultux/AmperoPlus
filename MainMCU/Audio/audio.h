@@ -299,6 +299,10 @@ uint8_t GetSlotCategory(uint8_t slot_idx);
 /* Resolve a slot index (0..8) to its actual effect category (Any-Effect-in-Any-Block).
  * Values >= EXT_SLOTS_COUNT are already categories/special control ids and pass through. */
 uint8_t GetAlgorCategory(uint16_t slot_or_category);
+/* Stock-PC-Editor-compatible model for a slot: real stock model when the slot
+ * uses its stock category/model range, otherwise model 0 (placeholder) so the
+ * stock PC Editor can list parameters and open. Build 028. */
+uint16_t PcEditorCompatibleModel(uint8_t slot, uint8_t category, uint16_t model);
 uint8_t SetSlotCategory(uint8_t slot_idx, uint8_t new_category, uint16_t preferred_effect_id);
 uint8_t SlotHasLegacyConflict(uint8_t slot_idx, uint8_t category, uint16_t effect_id);
 uint16_t GetEstimatedDspCpuPct(void);

@@ -5,6 +5,7 @@
 
 #include "MidiDeal.h"
 #include "algorithmParaNameConstData.h"
+#include "effect_parameter_defaults.h"
 #include "FlashDataProcess.h"
 #include "fsl_src.h"
 #include "config.h"
@@ -1162,20 +1163,44 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 				presetPara->EXPTargetAlgorCurve        	[j][i] = 0;
 
 			AlgorEncode[0] = 0;
+			uint16_t exp_param = presetPara->EXPTargetAlgorEffectParaNum[j][i];
+			if (exp_param >= 255)
+			{
+				exp_param = 0;
+			}
 			if(presetPara->EXPTargetAlgorMode         	[j][i] >=255)
 			{                                            
 				 presetPara->EXPTargetAlgorMode         [j][i] = 0;
 			}
 			else
 			{
-				uint16_t cat = PresetExportCategory(ext, presetPara->EXPTargetAlgorMode[j][i]);
-				AlgorNumberToEncode(cat, presetPara->EXPTargetAlgorEffect[j][i], AlgorEncode);
+				uint16_t slot = presetPara->EXPTargetAlgorMode[j][i];
+				uint16_t real_eff = presetPara->EXPTargetAlgorEffect[j][i];
+				uint16_t pc_model = 0U;
+				if (slot < EXT_SLOTS_COUNT)
+				{
+					uint8_t rc = PresetExportCategory(ext, slot);
+					if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+					{
+						real_eff = 0U;
+					}
+					pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+					AlgorNumberToEncode(slot, pc_model, AlgorEncode);
+					if ((pc_model != real_eff) || (exp_param >= GetPareNum(slot, pc_model)))
+					{
+						exp_param = 0U;
+					}
+				}
+				else
+				{
+					AlgorNumberToEncode(slot, real_eff, AlgorEncode);
+				}
 				presetPara->EXPTargetAlgorMode         [j][i] += 1;
 			}	
 
 			ArrayPack8 (&buff[(PresentAddr1ExpModule+((i+(j*4))*7))*2]	,presetPara->EXPTargetAlgorMode[j][i]);
 			ArrayPack16(&buff[(PresentAddr1ExpEffect+((i+(j*4))*7))*2]	,AlgorEncode[0]);
-			ArrayPack8 (&buff[(PresentAddr1ExpParam+((i+(j*4))*7))*2]	,presetPara->EXPTargetAlgorEffectParaNum[j][i]);
+			ArrayPack8 (&buff[(PresentAddr1ExpParam+((i+(j*4))*7))*2]	,exp_param);
 			ArrayPack8 (&buff[(PresentAddr1ExpMin+((i+(j*4))*7))*2]		,presetPara->EXPTargetAlgorMin[j][i]);
 			ArrayPack8 (&buff[(PresentAddr1ExpMax+((i+(j*4))*7))*2]		,presetPara->EXPTargetAlgorMax[j][i]);
 			ArrayPack8 (&buff[(PresentAddr1ExpCurve+((i+(j*4))*7))*2]	,presetPara->EXPTargetAlgorCurve[j][i]);
@@ -1187,15 +1212,21 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 		uint32_t paraNum;
 		uint16_t syncFlag[6]={0},returnVal,flag;
 		uint16_t vaule,maxVaule;
-		uint8_t cat = PresetExportCategory(ext, (uint16_t)j);
-		uint16_t model = presetPara->LoadAlgorNum[j];
-		if ((cat >= EXT_CAT_COUNT) || (model >= AudioAlgorCun[cat]))
+		uint8_t real_cat = PresetExportCategory(ext, (uint16_t)j);
+		uint16_t real_model = presetPara->LoadAlgorNum[j];
+		uint16_t model;
+		uint8_t placeholder;
+		if ((real_cat >= EXT_CAT_COUNT) || (real_model >= AudioAlgorCun[real_cat]))
 		{
-			model = 0U;
+			real_model = 0U;
 		}
+		/* PC Editor only understands the stock V2.2 tables: export a stock
+		 * placeholder (model 0 of slot j's stock category) for native/NAM/remapped slots. */
+		model = PcEditorCompatibleModel((uint8_t)j, real_cat, real_model);
+		placeholder = ((model != real_model) || (real_cat != (uint8_t)j)) ? 1U : 0U;
 
 		ArrayPack8(&buff[PresentAddr1ModuleState*2 + (66*j)],presetPara->AlgorOFFON[j]);
-		AlgorNumberToEncode(cat, model, AlgorEncode);
+		AlgorNumberToEncode((uint16_t)j, model, AlgorEncode);
 		ArrayPack16(&buff[PresentAddr1Effect*2 + (66*j)],AlgorEncode[0]);
 
 		for(i=0;i<ALGOR_PARA_NUM;i++)
@@ -1203,11 +1234,17 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			ArrayPack128(&buff[PresentAddr1Param*2 + (66*j) + i*4],0);
 		}
 
-		paraNum = GetPareNum(cat, model);
+		paraNum = GetPareNum((uint16_t)j, model);
 		for(i=0;i<paraNum;i++)
 		{
+			if (placeholder)
+			{
+				vaule = GetParaDefaultValue((uint16_t)j, model, (uint8_t)i);
+				ArrayPack128(&buff[PresentAddr1Param*2 + (66*j) + i*4 + 0],vaule);
+				continue;
+			}
 			flag = 0;
-			returnVal = JudgeSyncProc(cat, model, syncFlag);
+			returnVal = JudgeSyncProc((uint16_t)j, model, syncFlag);
 
 			if(returnVal!=0)
 			{
@@ -1262,6 +1299,7 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 		if(DealVaule16[1] == 0xff)	DealVaule16[1] = 0;
 		if(DealVaule16[2] == 0xff)  DealVaule16[2] = 0;
 		AlgorEncode[0] = 0;
+		uint16_t q_param = DealVaule16[2];
 
 		for(j=0;j<12;j++)
 		{
@@ -1269,8 +1307,19 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			{
 				if(KNOB_FUNC_PC_MCU[j] < 9)
 				{
-					uint16_t cat = PresetExportCategory(ext, DealVaule16[0]);
-					AlgorNumberToEncode(cat, DealVaule16[1], AlgorEncode);
+					uint16_t slot = DealVaule16[0];
+					uint16_t real_eff = DealVaule16[1];
+					uint8_t rc = PresetExportCategory(ext, slot);
+					if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+					{
+						real_eff = 0U;
+					}
+					uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+					AlgorNumberToEncode(slot, pc_model, AlgorEncode);
+					if ((pc_model != real_eff) || (q_param >= GetPareNum(slot, pc_model)))
+					{
+						q_param = 0U;
+					}
 				}
 				DealVaule16[0] = j;
 				j=12;
@@ -1279,7 +1328,7 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 
 		ArrayPack8	(&buff[(PresentAddrModuleID1 + (i*4))*2],DealVaule16[0]);
 		ArrayPack16	(&buff[(PresentAddrEffectID1 + (i*4))*2],AlgorEncode[0]);
-		ArrayPack8	(&buff[(PresentAddrParamID1  + (i*4))*2],DealVaule16[2]);
+		ArrayPack8	(&buff[(PresentAddrParamID1  + (i*4))*2],q_param);
 	}
 
 	ArrayPack8(&buff[(PresetAddCtrlTapFlag*2)],presetPara->CTRL_TAP_Flag);
@@ -1394,22 +1443,39 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 			if(ExpMax[i]	>=255)	ExpMax[i] 	 = 0;
 			if(ExpCurve[i]	>=255)	ExpCurve[i]	 = 0;
 			AlgorEncode[0] = 0;
+			uint16_t exp_param = ExpParaNum[i];
 			if(ExpParatype[i]>=255) 
 			{
 				ExpParatype[i] = 0;
 			}
 			else
 			{
-				uint16_t cat = (ExpParatype[i] < EXT_SLOTS_COUNT)
-				             ? (uint16_t)GetSlotCategory((uint8_t)ExpParatype[i])
-				             : ExpParatype[i];
-				AlgorNumberToEncode(cat, ExpEffect[i], AlgorEncode);
+				uint16_t slot = ExpParatype[i];
+				uint16_t real_eff = ExpEffect[i];
+				if (slot < EXT_SLOTS_COUNT)
+				{
+					uint8_t rc = (uint8_t)GetSlotCategory((uint8_t)slot);
+					if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+					{
+						real_eff = 0U;
+					}
+					uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+					AlgorNumberToEncode(slot, pc_model, AlgorEncode);
+					if ((pc_model != real_eff) || (exp_param >= GetPareNum(slot, pc_model)))
+					{
+						exp_param = 0U;
+					}
+				}
+				else
+				{
+					AlgorNumberToEncode(slot, real_eff, AlgorEncode);
+				}
 				ExpParatype[i] = ExpParatype[i] + 1;
 			}
 
 			ArrayPack8	(&buff[(PresentAddr1ExpModule+((i+(j*4))*7))*2]	,ExpParatype[i]);
 			ArrayPack16	(&buff[(PresentAddr1ExpEffect+((i+(j*4))*7))*2]	,AlgorEncode[0]);
-			ArrayPack8	(&buff[(PresentAddr1ExpParam+((i+(j*4))*7))*2]	,ExpParaNum[i]);
+			ArrayPack8	(&buff[(PresentAddr1ExpParam+((i+(j*4))*7))*2]	,exp_param);
 			ArrayPack8	(&buff[(PresentAddr1ExpMin+((i+(j*4))*7))*2]	,ExpMin[i]);
 			ArrayPack8	(&buff[(PresentAddr1ExpMax+((i+(j*4))*7))*2]	,ExpMax[i]);
 			ArrayPack8	(&buff[(PresentAddr1ExpCurve+((i+(j*4))*7))*2]	,ExpCurve[i]);
@@ -1421,18 +1487,22 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 		uint32_t paraNum;
 		uint16_t syncFlag[6]={0},returnVal,flag;
 		uint16_t vaule,maxVaule,syncPara[1];
-		uint8_t cat = (uint8_t)GetSlotCategory((uint8_t)j);
+		uint8_t real_cat = (uint8_t)GetSlotCategory((uint8_t)j);
+		uint16_t real_model;
 		uint16_t model;
+		uint8_t placeholder;
 
 		GetAlgor(j, Algor, Offon);
-		model = Algor[0];
-		if ((cat >= EXT_CAT_COUNT) || (model >= AudioAlgorCun[cat]))
+		real_model = Algor[0];
+		if ((real_cat >= EXT_CAT_COUNT) || (real_model >= AudioAlgorCun[real_cat]))
 		{
-			model = 0U;
+			real_model = 0U;
 		}
+		model = PcEditorCompatibleModel((uint8_t)j, real_cat, real_model);
+		placeholder = ((model != real_model) || (real_cat != (uint8_t)j)) ? 1U : 0U;
 
 		ArrayPack8(&buff[PresentAddr1ModuleState*2 + (66*j)],Offon[0]);
-		AlgorNumberToEncode(cat, model, AlgorEncode);
+		AlgorNumberToEncode((uint16_t)j, model, AlgorEncode);
 		ArrayPack16(&buff[PresentAddr1Effect*2 + (66*j)],AlgorEncode[0]);
 
 		for(i=0;i<ALGOR_PARA_NUM;i++)
@@ -1440,13 +1510,19 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 			ArrayPack128(&buff[PresentAddr1Param*2 + (66*j) + i*4],0);
 		}
 
-		paraNum = GetPareNum(cat, model);
+		paraNum = GetPareNum((uint16_t)j, model);
 		for(i=0;i<paraNum;i++)
 		{
+			if (placeholder)
+			{
+				vaule = GetParaDefaultValue((uint16_t)j, model, (uint8_t)i);
+				ArrayPack128(&buff[PresentAddr1Param*2 + (66*j) + i*4],vaule);
+				continue;
+			}
 			flag = 0;
 			GetPara(j, model, i, Parameters);
 
-			returnVal = JudgeSyncProc(cat, model, syncFlag);
+			returnVal = JudgeSyncProc((uint16_t)j, model, syncFlag);
 
 			if(returnVal!=0)
 			{
@@ -1503,6 +1579,7 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 		if(Effect[0] == 0xff)   Effect[0] = 0;
 		if(ParaNum[0] == 0xff)  ParaNum[0] = 0;
 		AlgorEncode[0] = 0;
+		uint16_t k_param = ParaNum[0];
 
 		for(j=0;j<12;j++)
 		{
@@ -1510,10 +1587,20 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 			{
 				if(KNOB_FUNC_PC_MCU[j] < 9)
 				{
-					uint16_t cat = (Paratype[0] < EXT_SLOTS_COUNT)
-					             ? (uint16_t)GetSlotCategory((uint8_t)Paratype[0])
-					             : Paratype[0];
-					AlgorNumberToEncode(cat, Effect[0], AlgorEncode);
+					uint16_t slot = Paratype[0];
+					uint16_t real_eff = Effect[0];
+					uint8_t rc = (slot < EXT_SLOTS_COUNT)
+					           ? (uint8_t)GetSlotCategory((uint8_t)slot) : 0xFFU;
+					if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+					{
+						real_eff = 0U;
+					}
+					uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+					AlgorNumberToEncode(slot, pc_model, AlgorEncode);
+					if ((pc_model != real_eff) || (k_param >= GetPareNum(slot, pc_model)))
+					{
+						k_param = 0U;
+					}
 				}
 				Paratype[0] = j;
 				j=12;
@@ -1522,7 +1609,7 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 
 		ArrayPack8	(&buff[(PresentAddrModuleID1 + (i*4))*2],Paratype[0]);
 		ArrayPack16	(&buff[(PresentAddrEffectID1 + (i*4))*2],AlgorEncode[0]);
-		ArrayPack8	(&buff[(PresentAddrParamID1 + (i*4))*2]	,ParaNum[0]);
+		ArrayPack8	(&buff[(PresentAddrParamID1 + (i*4))*2]	,k_param);
 	}
 
 	GetCTRL_TAP_Fun(DealVaule16);
@@ -2427,14 +2514,26 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 
 				SendDataBuff[0] = Paratype[DealVaule16[0]];
 				{
-					uint16_t cat = (Paratype[DealVaule16[0]] < EXT_SLOTS_COUNT)
-					             ? (uint16_t)GetSlotCategory((uint8_t)Paratype[DealVaule16[0]])
-					             : Paratype[DealVaule16[0]];
-					AlgorNumberToEncode(cat, Effect[DealVaule16[0]], AlgorEncode);
+					uint16_t slot = Paratype[DealVaule16[0]];
+					uint16_t real_eff = Effect[DealVaule16[0]];
+					uint16_t enc_par = ParaNum[DealVaule16[0]];
+					AlgorEncode[0] = 0;
+					if (slot < EXT_SLOTS_COUNT)
+					{
+						uint8_t rc = (uint8_t)GetSlotCategory((uint8_t)slot);
+						if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc])) real_eff = 0U;
+						uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+						AlgorNumberToEncode(slot, pc_model, AlgorEncode);
+						if ((pc_model != real_eff) || (enc_par >= GetPareNum(slot, pc_model))) enc_par = 0U;
+					}
+					else
+					{
+						AlgorNumberToEncode(slot, real_eff, AlgorEncode);
+					}
+					SendDataBuff[3] = enc_par;
 				}
 				SendDataBuff[1] = (AlgorEncode[0]>>8)&0xff;
 				SendDataBuff[2] = AlgorEncode[0]&0xff;
-				SendDataBuff[3] = ParaNum[DealVaule16[0]];
 
 				SysExRequestSend(midiAddr,SendDataBuff,4);
 			}
@@ -2501,14 +2600,26 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 
 				SendDataBuff[0] = Paratype[DealVaule16[0]];
 				{
-					uint16_t cat = (Paratype[DealVaule16[0]] < EXT_SLOTS_COUNT)
-					             ? (uint16_t)GetSlotCategory((uint8_t)Paratype[DealVaule16[0]])
-					             : Paratype[DealVaule16[0]];
-					AlgorNumberToEncode(cat, Effect[DealVaule16[0]], AlgorEncode);
+					uint16_t slot = Paratype[DealVaule16[0]];
+					uint16_t real_eff = Effect[DealVaule16[0]];
+					uint16_t enc_par = ParaNum[DealVaule16[0]];
+					AlgorEncode[0] = 0;
+					if (slot < EXT_SLOTS_COUNT)
+					{
+						uint8_t rc = (uint8_t)GetSlotCategory((uint8_t)slot);
+						if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc])) real_eff = 0U;
+						uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+						AlgorNumberToEncode(slot, pc_model, AlgorEncode);
+						if ((pc_model != real_eff) || (enc_par >= GetPareNum(slot, pc_model))) enc_par = 0U;
+					}
+					else
+					{
+						AlgorNumberToEncode(slot, real_eff, AlgorEncode);
+					}
+					SendDataBuff[3] = enc_par;
 				}
 				SendDataBuff[1] = (AlgorEncode[0]>>8)&0xff;
 				SendDataBuff[2] = AlgorEncode[0]&0xff;
-				SendDataBuff[3] = ParaNum[DealVaule16[0]];
 
 				SysExRequestSend(midiAddr,SendDataBuff,4);
 			}

@@ -4,11 +4,18 @@
  */
 
 #include "AudioToMidi.h"
+extern const uint16_t AudioAlgorCun[MAX_ALGOR_NUM];
 
 void ReturnAlgor(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON)
 {
 	uint16_t algorEncode[1];
-	AlgorNumberToEncode(AlgorType, Algor, algorEncode);
+	uint16_t pc_model = Algor;
+	if (AlgorType < EXT_SLOTS_COUNT)
+	{
+		pc_model = PcEditorCompatibleModel((uint8_t)AlgorType,
+		                                   GetSlotCategory((uint8_t)AlgorType), Algor);
+	}
+	AlgorNumberToEncode(AlgorType, pc_model, algorEncode);
 
 	SendDataBuff[0] =  (algorEncode[0]>>8)&0xff;
 	SendDataBuff[1] =  algorEncode[0]&0xff;
@@ -38,8 +45,18 @@ void ReturnPara(uint16_t Paratype, uint16_t Effect, uint16_t ParaNum, uint16_t p
 	uint16_t algorEncode[1];
 	uint16_t SyncFlag[6]={0},ReturnVal,flag = 0;
 	uint16_t Vaule,maxVaule,syncpara[1];
+	uint16_t pc_model = Effect;
 
-	AlgorNumberToEncode(Paratype, Effect, algorEncode);
+	if (Paratype < EXT_SLOTS_COUNT)
+	{
+		pc_model = PcEditorCompatibleModel((uint8_t)Paratype,
+		                                   GetSlotCategory((uint8_t)Paratype), Effect);
+		if (pc_model != Effect)
+		{
+			return; /* custom/native/remapped effect: stock PC Editor has no parameter table */
+		}
+	}
+	AlgorNumberToEncode(Paratype, pc_model, algorEncode);
 
 	ReturnVal = JudgeSyncProc(Paratype, Effect, SyncFlag);
 
@@ -123,8 +140,10 @@ void ReturnKnobControl(uint8_t Knob,
 {
 	uint32_t KnobControlAddr;
 	uint16_t algorEncode[1];
+	uint16_t enc_param = ParaNum;
 
 	KnobControlAddr = Knob*0x100 + GLOBAL_KNOB1_TARGET;
+	algorEncode[0] = 0x0000;
 
 	for(uint8_t i=0;i<12;i++)
 	{
@@ -132,8 +151,20 @@ void ReturnKnobControl(uint8_t Knob,
 		{
 			if(i>=3)
 			{
-				uint16_t cat = (Paratype < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)Paratype) : Paratype;
-				AlgorNumberToEncode(cat, Effect, algorEncode);
+				uint16_t slot = Paratype;
+				uint16_t real_eff = Effect;
+				uint8_t rc = (slot < EXT_SLOTS_COUNT)
+				           ? (uint8_t)GetSlotCategory((uint8_t)slot) : 0xFFU;
+				if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+				{
+					real_eff = 0U;
+				}
+				uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+				AlgorNumberToEncode(slot, pc_model, algorEncode);
+				if ((pc_model != real_eff) || (enc_param >= GetPareNum(slot, pc_model)))
+				{
+					enc_param = 0U;
+				}
 			}
 			else
 			{
@@ -147,7 +178,7 @@ void ReturnKnobControl(uint8_t Knob,
 	SendDataBuff[0] =  Paratype;
 	SendDataBuff[1] =  (algorEncode[0]>>8)&0xff;
 	SendDataBuff[2] =  algorEncode[0]&0xff;
-	SendDataBuff[3] =  ParaNum;
+	SendDataBuff[3] =  enc_param;
 
 	SysExRequestSend(KnobControlAddr,SendDataBuff,4);
 }
@@ -319,14 +350,32 @@ void ReturnEXPControlAlgorTarget( uint16_t EXP_Num,
 		}
 		else
 		{
-			SendDataBuff[0] = Paratype[temp] + 1;
+			uint16_t slot = Paratype[temp];
+			uint16_t real_eff = Effect[temp];
+			uint16_t enc_par = ParaNum[temp];
+			algorEncode = 0U;
+			if (slot < EXT_SLOTS_COUNT)
 			{
-				uint16_t cat = (Paratype[temp] < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)Paratype[temp]) : Paratype[temp];
-				AlgorNumberToEncode(cat, Effect[temp], &algorEncode);
+				uint8_t rc = (uint8_t)GetSlotCategory((uint8_t)slot);
+				if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+				{
+					real_eff = 0U;
+				}
+				uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+				AlgorNumberToEncode(slot, pc_model, &algorEncode);
+				if ((pc_model != real_eff) || (enc_par >= GetPareNum(slot, pc_model)))
+				{
+					enc_par = 0U;
+				}
 			}
+			else
+			{
+				AlgorNumberToEncode(slot, real_eff, &algorEncode);
+			}
+			SendDataBuff[0] = Paratype[temp] + 1;
 			SendDataBuff[1] = (algorEncode >> 8) & 0xff;
 			SendDataBuff[2] = algorEncode & 0xff;
-			SendDataBuff[3] = ParaNum[temp];
+			SendDataBuff[3] = enc_par;
 		}
 		SysExRequestSend(EXP1_TARGET1 + (temp * 3) + (EXP_Num * 0x200), SendDataBuff, 4);
 	}
@@ -345,14 +394,32 @@ void send_pedal_algo_target_to_pc(uint16_t which_pedal, uint8_t target_index, ui
 	}
 	else
 	{
-		SendDataBuff[0] = algo_type_index + 1;
+		uint16_t slot = algo_type_index;
+		uint16_t real_eff = algo_index;
+		uint16_t enc_par = para_index;
+		algorEncode = 0U;
+		if (slot < EXT_SLOTS_COUNT)
 		{
-			uint16_t cat = (algo_type_index < EXT_SLOTS_COUNT) ? (uint16_t)GetSlotCategory((uint8_t)algo_type_index) : algo_type_index;
-			AlgorNumberToEncode(cat, algo_index, &algorEncode);
+			uint8_t rc = (uint8_t)GetSlotCategory((uint8_t)slot);
+			if ((rc >= EXT_CAT_COUNT) || (real_eff >= AudioAlgorCun[rc]))
+			{
+				real_eff = 0U;
+			}
+			uint16_t pc_model = PcEditorCompatibleModel((uint8_t)slot, rc, real_eff);
+			AlgorNumberToEncode(slot, pc_model, &algorEncode);
+			if ((pc_model != real_eff) || (enc_par >= GetPareNum(slot, pc_model)))
+			{
+				enc_par = 0U;
+			}
 		}
+		else
+		{
+			AlgorNumberToEncode(slot, real_eff, &algorEncode);
+		}
+		SendDataBuff[0] = algo_type_index + 1;
 		SendDataBuff[1] = (algorEncode >> 8) & 0xff;
 		SendDataBuff[2] = algorEncode & 0xff;
-		SendDataBuff[3] = para_index;
+		SendDataBuff[3] = enc_par;
 	}
 	SysExRequestSend(EXP1_TARGET1 + (target_index * 3) + (which_pedal * 0x200), SendDataBuff, 4);
 }

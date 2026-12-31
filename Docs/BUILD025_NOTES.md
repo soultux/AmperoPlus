@@ -1,4 +1,4 @@
-# Build 025 — NAM v0.7 / SlimmableContainer definitivo + performance B023 + WORSHIP
+# Build 025 — NAM v0.7 / SlimmableContainer definitivo + performance B023
 
 ## Objetivo
 Resolver de vez o suporte a NAM no Ampero+ (firmware Champs Lab), aceitando os arquivos `.nam`
@@ -50,9 +50,7 @@ kernels variáveis, head Conv1D) e mantendo o motor leve para a pedal.
 - Build limpo: **0 warnings / 0 erros**.
 - DSP `FIRMWARE_ROM`: 142.464 / 144.384 B (98,67%); `FIRMWARE_RAM`: 85.304 / 89.088 B (95,75%).
 - MCU `FIRMWARE_ROM`: 323.420 / 325.888 B (99,24%); `FIRMWARE_RAM`: 104.308 / 110.592 B (94,32%).
-- `Ampero_Plus_Worship_Build025.bin` — 7.880.200 bytes — SHA-256 `298c688c6800a762388183745f4de64ae9e017ed234536b071bfa00195848f4e`
 - `Ampero_Plus_ChampsLab_Build025.bin` — 7.880.200 bytes — SHA-256 `772aade8fa6df7d731643001330fc548ec93a2fcb03363bc6fe70256ce9c3aa6`
-- Publicados no GitHub Release `v2.2-b025-worship`.
 
 ## Uso rápido NAM
 ```bash

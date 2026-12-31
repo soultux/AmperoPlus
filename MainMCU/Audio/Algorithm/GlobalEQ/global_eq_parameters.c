@@ -22,14 +22,8 @@ const uint8_t GLOBAL_EQ_AlgorParaNum[GLOBAL_EQ_AMOUNT] = {
 
 const uint16_t Global_EQ_Min_Value[] = {20+100,0+100,20+100,0+100,0+100,20+100,0+100,0+100};
 const uint16_t Global_EQ_Max_Value[] = {1190+100,24+100,1190+100,99+100,24+100,1190+100,24+100,100+100};
-/* Build 022 WORSHIP mix contour (stored = display value + 100):
- *   low shelf  110 Hz  -4 dB   (stored 210, 108)
- *   peak       320 Hz  Q 1.2   (stored 420, 111)
- *   peak gain  -3 dB           (stored 109)
- *   high shelf 4.5 kHz +2 dB   (stored 1135 = 1000 + display 1035, 114)
- *   output volume 50% (unity)  (stored 150)
- * Cuts sub-bass/boom + low-mid mud and adds air/presence so the guitar sits in the mix. */
-const uint16_t Global_EQ_Def_Value[] = {100+110,100+8,100+320,99+12,100+9,100+1035,100+14,100+50};
+/* Stock V2.2 flat/utility default contour (WORSHIP contour reverted in Build 028). */
+const uint16_t Global_EQ_Def_Value[] = {100+100,12+100,1000+100,6+100,12+100,1040+100,12+100,50+100};
 
 const uint8_t *GetParaNameGlobalEQ(uint8_t ParaNum)
 {

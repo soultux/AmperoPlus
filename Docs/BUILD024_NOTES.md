@@ -24,6 +24,4 @@ Tela `Record the error and restart` com:
 - Testes host: **68/68 OK** (inclui guarda B024).
 - Build limpo: **0 warnings / 0 erros**.
 - DSP `FIRMWARE_ROM`: 142.512 / 144.384 B; MCU `FIRMWARE_ROM`: 322.908 / 325.888 B.
-- `Ampero_Plus_Worship_Build024.bin` — 7.879.672 bytes — SHA-256 `80f42c0a23ac7a6df5cc063441e7e83c2250628c2b70642eb6b656b0e4746681`
 - `Ampero_Plus_ChampsLab_Build024.bin` — 7.879.672 bytes — SHA-256 `c0ba4a09001a2b9f76ca5d4e687fefb6846964abda75066b7ac9bf9dd96175ff`
-- Publicados no GitHub Release `v2.2-b024-worship`.

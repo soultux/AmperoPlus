@@ -370,24 +370,11 @@ void ClearAllUserBankData(uint32_t cun)
 uint8_t ReadFlashPresetSnapshots(uint32_t BankNum, PresetSnapshots_t *Data)
 {
 	uint32_t addr;
-	if (!Data)
+	if (!Data || (BankNum < USER_BANK_NUM_MIN) || (BankNum > USER_BANK_NUM_MAX))
 	{
 		return 1U;
 	}
-	if ((BankNum >= USER_BANK_NUM_MIN) && (BankNum <= USER_BANK_NUM_MAX))
-	{
-		addr = FLASH_USER_SNAPSHOT_START_ADDER + ((BankNum - USER_BANK_NUM_MIN) * (uint32_t)sizeof(PresetSnapshots_t));
-	}
-	else if ((BankNum >= SYS_BANK_NUM_MIN) && (BankNum <= SYS_BANK_NUM_MAX))
-	{
-		/* Build 022 WORSHIP: factory Scenes live in the flashed SysBank tail. */
-		addr = FLASH_SYS_BANK_DATA_START_ADDER + FLASH_SYS_BANK_SNAPSHOT_OFFSET +
-		       ((BankNum - SYS_BANK_NUM_MIN) * (uint32_t)sizeof(PresetSnapshots_t));
-	}
-	else
-	{
-		return 1U;
-	}
+	addr = FLASH_USER_SNAPSHOT_START_ADDER + ((BankNum - USER_BANK_NUM_MIN) * (uint32_t)sizeof(PresetSnapshots_t));
 	PageRead(addr, sizeof(PresetSnapshots_t), (uint8_t *)Data);
 	return PresetSnapshotsIsValid(Data) ? 0U : 1U;
 }
@@ -417,24 +404,11 @@ uint8_t WriteFlashPresetSnapshots(uint32_t BankNum, PresetSnapshots_t *Data)
 uint8_t ReadFlashPresetExtSlots(uint32_t BankNum, PresetExtSlots_t *Data)
 {
 	uint32_t addr;
-	if (!Data)
+	if (!Data || (BankNum < USER_BANK_NUM_MIN) || (BankNum > USER_BANK_NUM_MAX))
 	{
 		return 1U;
 	}
-	if ((BankNum >= USER_BANK_NUM_MIN) && (BankNum <= USER_BANK_NUM_MAX))
-	{
-		addr = FLASH_USER_EXT_SLOTS_START_ADDER + ((BankNum - USER_BANK_NUM_MIN) * (uint32_t)sizeof(PresetExtSlots_t));
-	}
-	else if ((BankNum >= SYS_BANK_NUM_MIN) && (BankNum <= SYS_BANK_NUM_MAX))
-	{
-		/* Build 022 WORSHIP: factory Any-Effect slot maps live in the flashed SysBank tail. */
-		addr = FLASH_SYS_BANK_DATA_START_ADDER + FLASH_SYS_BANK_EXT_SLOTS_OFFSET +
-		       ((BankNum - SYS_BANK_NUM_MIN) * (uint32_t)sizeof(PresetExtSlots_t));
-	}
-	else
-	{
-		return 1U;
-	}
+	addr = FLASH_USER_EXT_SLOTS_START_ADDER + ((BankNum - USER_BANK_NUM_MIN) * (uint32_t)sizeof(PresetExtSlots_t));
 	PageRead(addr, sizeof(PresetExtSlots_t), (uint8_t *)Data);
 	if ((Data->magic == EXT_SLOTS_MAGIC) &&
 	    (Data->version == EXT_SLOTS_VERSION_LEGACY) &&
@@ -484,16 +458,7 @@ uint8_t ReadFlashPresetModulators(uint32_t BankNum, PresetModulators_t *Data)
 	{
 		return 1U;
 	}
-	if (BankNum <= USER_BANK_NUM_MAX)
-	{
-		addr = FLASH_USER_MODULATORS_START_ADDER + (BankNum * (uint32_t)sizeof(PresetModulators_t));
-	}
-	else
-	{
-		/* Build 022 WORSHIP: factory modulators are embedded in the SysBank tail. */
-		addr = FLASH_SYS_BANK_DATA_START_ADDER + FLASH_SYS_BANK_MODULATORS_OFFSET +
-		       ((BankNum - SYS_BANK_NUM_MIN) * (uint32_t)sizeof(PresetModulators_t));
-	}
+	addr = FLASH_USER_MODULATORS_START_ADDER + (BankNum * (uint32_t)sizeof(PresetModulators_t));
 	PageRead(addr, sizeof(PresetModulators_t), (uint8_t *)Data);
 	return ModulatorsIsValid(Data) ? 0U : 1U;
 }

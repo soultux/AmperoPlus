@@ -16,7 +16,7 @@ chamadores** do firmware:
   leitura/escrita de `EXP*_TARGET*`);
 - Quick Access knobs (`ReturnKnobControl`) e `SetAlgor` ao atualizar alvos de EXP/knob;
 - `SavePara`/`DefaultPresetPara` originais.
-Esses caminhos podiam receber um slot remapeado (Any-Effect / WORSHIP) ou um valor
+Esses caminhos podiam receber um slot remapeado (Any-Effect) ou um valor
 fora da faixa `Encode_AlgorCun[Paratype]` e derrubar a pedal no assert.
 
 ## Correção
@@ -39,9 +39,7 @@ fora da faixa `Encode_AlgorCun[Paratype]` e derrubar a pedal no assert.
 - Build limpo: **0 warnings / 0 erros**.
 - DSP `FIRMWARE_ROM`: 142.464 / 144.384 B (98,67%); RAM 85.304 / 89.088 B (95,75%).
 - MCU `FIRMWARE_ROM`: 323.420 / 325.888 B (99,24%); RAM 104.308 / 110.592 B (94,32%).
-- `Ampero_Plus_Worship_Build026.bin` — 7.880.096 bytes — SHA-256 `d6e16c3796e6295548e1aae25e63371d3a898037dffbb2808392966ce2a2a99c`
 - `Ampero_Plus_ChampsLab_Build026.bin` — 7.880.096 bytes — SHA-256 `05f0cb1c2dd2424b4a4cf732d909697533e30991432857c114b16d0a04e0357e`
-- Release: `v2.2-b026-worship` (dois binários anexados).
 
 ## Observação na pedal
 Se o erro aparecer **antes mesmo de atualizar para o B026**, confirme em

@@ -306,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B027")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B028")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -466,6 +466,51 @@ class TestConfigGuards(unittest.TestCase):
         self.assertNotIn("_assert_", fn2)
         self.assertIn("Paratype >= MAX_ALGOR_NUM", fn2)
 
+    def test_b028_worship_reverted(self):
+        """Build 028: WORSHIP pack removed. Stock Global EQ defaults (disabled),
+        factory bank tail containers no longer read, and WORSHIP assets/tests gone."""
+        geq = (REPO_ROOT / "MainMCU" / "Audio" / "Algorithm" / "GlobalEQ" / "global_eq_parameters.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("const uint16_t Global_EQ_Def_Value[] = {100+100,12+100,1000+100,6+100,12+100,1040+100,12+100,50+100};", geq)
+        self.assertNotIn("Build 022 WORSHIP mix contour", geq)
+        audio = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        self.assertNotIn("WorshipGlobalEQMigrate", audio)
+        self.assertIn("GlobalPara->Reserve[EQ_ONOFF] = 0;", audio)
+        self.assertIn("(PresetNum <= USER_BANK_NUM_MAX) &&", audio)
+        self.assertIn("ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots)", audio)
+        self.assertIn("(PresetNum <= USER_BANK_NUM_MAX) && (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U)", audio)
+        flash_c = (REPO_ROOT / "Drivers" / "FlexSPI" / "FlashDataProcess.c").read_text(encoding="utf-8", errors="replace")
+        for sym in ("FLASH_SYS_BANK_SNAPSHOT_OFFSET", "FLASH_SYS_BANK_EXT_SLOTS_OFFSET", "FLASH_SYS_BANK_MODULATORS_OFFSET", "Build 022 WORSHIP"):
+            self.assertNotIn(sym, flash_c)
+        flash_h = (REPO_ROOT / "MainMCU" / "Config" / "FlashSpaceConfig.h").read_text(encoding="utf-8", errors="replace")
+        for sym in ("FLASH_SYS_BANK_SNAPSHOT_OFFSET", "FLASH_SYS_BANK_EXT_SLOTS_OFFSET", "FLASH_SYS_BANK_MODULATORS_OFFSET"):
+            self.assertNotIn(sym, flash_h)
+        for gone in ("Tools/worship_presets.py", "Tools/worship/SysBank_Worship.bin",
+                     "Tools/tests/test_worship_presets.py", "Docs/WORSHIP_PACK.md",
+                     "Docs/WORSHIP_BUILD023_NOTES.md"):
+            self.assertFalse((REPO_ROOT / gone).exists(), f"{gone} should be removed")
+
+    def test_b028_pc_editor_stock_compatible_placeholder(self):
+        """Build 028: stock PC Editor only knows the original V2.2 model encode
+        tables. Presets containing new native effects, NAM or remapped Any-Effect
+        slots must export stock-compatible placeholders (model 0 of slot's stock
+        category) to the PC Editor, while the pedal keeps the real preset."""
+        audio_c = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        start = audio_c.index("uint16_t PcEditorCompatibleModel(")
+        end = audio_c.index("\n}", start) + 2
+        fn = audio_c[start:end]
+        self.assertIn("stock_counts[EXT_SLOTS_COUNT]", fn)
+        self.assertIn("return 0U", fn)
+        midi = (REPO_ROOT / "Components" / "MIDI" / "MidiDeal.c").read_text(encoding="utf-8", errors="replace")
+        up = midi[midi.index("uint32_t Upload_Preset_Data(") : midi.index("uint32_t UploadUseData(")]
+        us = midi[midi.index("uint32_t UploadUseData(") : midi.index("void PresetEffective(")]
+        self.assertIn("PcEditorCompatibleModel((uint8_t)j, real_cat, real_model)", up)
+        self.assertIn("PcEditorCompatibleModel((uint8_t)j, real_cat, real_model)", us)
+        self.assertIn("GetParaDefaultValue((uint16_t)j, model", up)
+        self.assertIn("GetParaDefaultValue((uint16_t)j, model", us)
+        self.assertIn("AlgorNumberToEncode((uint16_t)j, model, AlgorEncode)", up)
+        self.assertIn("AlgorNumberToEncode((uint16_t)j, model, AlgorEncode)", us)
+        self.assertIn('PcEditorCompatibleModel(', (REPO_ROOT / "Components" / "MIDI" / "AudioToMidi.c").read_text(encoding="utf-8", errors="replace"))
+
     def test_b027_pc_editor_remap_export_categories(self):
         """Build 027: PC-editor preset/current-state export uses the exported
         preset's own ext-slot map (not the live one) and always passes the
@@ -477,13 +522,13 @@ class TestConfigGuards(unittest.TestCase):
         up = src[start:end]
         self.assertIn("PresetExportCategory", up)
         self.assertIn("ReadFlashPresetExtSlots(patchNum, &sysex_ext)", src)
-        self.assertIn("GetPareNum(cat, model)", up)
-        self.assertIn("JudgeSyncProc(cat, model", up)
+        self.assertIn("GetPareNum((uint16_t)j, model)", up)
+        self.assertIn("JudgeSyncProc((uint16_t)j, model", up)
         self.assertNotIn("GetPareNum(j, presetPara->LoadAlgorNum[j])", up)
         us = src[end : src.index("void PresetEffective(", end)]
         self.assertIn("GetSlotCategory((uint8_t)j)", us)
-        self.assertIn("GetPareNum(cat, model)", us)
-        self.assertIn("JudgeSyncProc(cat, model", us)
+        self.assertIn("GetPareNum((uint16_t)j, model)", us)
+        self.assertIn("JudgeSyncProc((uint16_t)j, model", us)
         self.assertNotIn("GetPareNum(j, Algor[0])", us)
 
     def test_b024_save_guard(self):

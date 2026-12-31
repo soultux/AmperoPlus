@@ -108,35 +108,30 @@ const uint16_t AudioAlgorCun[MAX_ALGOR_NUM] ={
 static const volatile PresetPara_t *s_meta_preset_ctx = NULL;
 static const PresetExtSlots_t *s_meta_ext_ctx = NULL;
 
-/* Build 022 WORSHIP: once, migrate devices that still hold the old stock flat/disabled
- * Global EQ (EQ OFF + old default table) to the new mix-ready contour. Any user that
- * already enabled/customized the Global EQ (or simply turned it off after our defaults
- * were saved) is left untouched. */
-static uint8_t WorshipGlobalEQMigrate(GlobalPara_t *GlobalPara)
+/* Build 028: WORSHIP reverted. If the pedal still holds the exact old WORSHIP
+ * Global EQ contour, restore the stock flat/OFF default once. Custom user EQ
+ * settings are left untouched. */
+static uint8_t RevertWorshipGlobalEQ(GlobalPara_t *GlobalPara)
 {
-	static const uint16_t legacy_defaults[EQ_PARA_SIZE] = {
-		200U, 112U, 1100U, 106U, 112U, 1140U, 112U, 150U
+	static const uint16_t worship_contour[EQ_PARA_SIZE] = {
+		210U, 108U, 420U, 111U, 109U, 1135U, 114U, 150U
 	};
 	uint8_t i;
-	uint8_t matches_legacy = 1U;
+	uint8_t matches_worship = 1U;
 
-	if (GlobalPara->Reserve[EQ_ONOFF] != 0U)
-	{
-		return 0U;
-	}
 	for (i = 0U; i < EQ_PARA_SIZE; i++)
 	{
-		if (GlobalPara->Reserve[EQ_PARA + i] != legacy_defaults[i])
+		if (GlobalPara->Reserve[EQ_PARA + i] != worship_contour[i])
 		{
-			matches_legacy = 0U;
+			matches_worship = 0U;
 			break;
 		}
 	}
-	if (matches_legacy == 0U)
+	if (matches_worship == 0U)
 	{
 		return 0U;
 	}
-	GlobalPara->Reserve[EQ_ONOFF] = 1U;
+	GlobalPara->Reserve[EQ_ONOFF] = 0U;
 	for (i = 0U; i < EQ_PARA_SIZE; i++)
 	{
 		GlobalPara->Reserve[EQ_PARA + i] = GetParaDefaultValGlobalEQ(i);
@@ -194,9 +189,8 @@ static void DefaultGlobalPara(GlobalPara_t * GlobalPara)
 	GlobalPara->Reserve[GLOBAL_LOOPERFS4_FUNC] = FS_None;
 	GlobalPara->Reserve[DISPLAY_SLEEP_TIME] = 5;
 
-	/* Build 022 WORSHIP: default Global EQ = mix-ready guitar contour (enabled).
-	 * Values come from Global_EQ_Def_Value[] in global_eq_parameters.c. */
-	GlobalPara->Reserve[EQ_ONOFF] = 1;
+	/* Stock default: Global EQ disabled (WORSHIP contour reverted in Build 028). */
+	GlobalPara->Reserve[EQ_ONOFF] = 0;
 	for(uint8_t i=0;i<EQ_PARA_SIZE;i++)
 	{
 		GlobalPara->Reserve[EQ_PARA+i] = GetParaDefaultValGlobalEQ(i);
@@ -840,7 +834,7 @@ void AudioInit(HardwareParamter_t *HardwareParamter, Fun_t Fun)
 		Fun();
 
 	GlobalParaCheck(&HardwareParamter->GlobalPara);
-	uint8_t worship_eq_migrated = WorshipGlobalEQMigrate(&HardwareParamter->GlobalPara);
+	uint8_t worship_eq_reverted = RevertWorshipGlobalEQ(&HardwareParamter->GlobalPara);
 	if (Fun)
 		Fun();
 
@@ -870,7 +864,7 @@ void AudioInit(HardwareParamter_t *HardwareParamter, Fun_t Fun)
 		Fun();
 
 	StructAudio.GlobalSavetime = 0;
-	if (worship_eq_migrated != 0U)
+	if (worship_eq_reverted != 0U)
 	{
 		GlobalSave();
 	}
@@ -1763,6 +1757,35 @@ const PresetExtSlots_t *GetCurrentExtSlots(void)
 	return &s_cur_ext_slots;
 }
 
+/* Build 028: stock Hotone PC Editor only knows the original V2.2 model tables.
+ * New native effects / NAM models / remapped Any-Effect slots have encode IDs
+ * the stock editor cannot parse, so exports to the PC Editor substitute a
+ * safe stock model (model 0 of the slot's stock category). The pedal keeps
+ * its real preset untouched. */
+uint16_t PcEditorCompatibleModel(uint8_t slot, uint8_t category, uint16_t model)
+{
+	static const uint16_t stock_counts[EXT_SLOTS_COUNT] = {
+		60U, /* FX1  (7+13+13+14+3+4+1+5) */
+		60U, /* FX2  (13+7+13+14+3+4+1+5) */
+		60U, /* AMP  (8+19+18+5+2+2+1+5, incl. 5 Sound Clones) */
+		2U,  /* NR   (2) */
+		70U, /* CAB  (50+10+10) */
+		7U,  /* EQ   (7) */
+		30U, /* FX3  (17+12+1) */
+		17U, /* DLY  (16+1) */
+		11U, /* REVB (10+1) */
+	};
+	if ((slot >= EXT_SLOTS_COUNT) || (category >= EXT_CAT_COUNT))
+	{
+		return 0U;
+	}
+	if ((category == slot) && (model < stock_counts[slot]) && (model < AudioAlgorCun[category]))
+	{
+		return model;
+	}
+	return 0U;
+}
+
 uint8_t SlotHasLegacyConflict(uint8_t slot_idx, uint8_t category, uint16_t effect_id)
 {
 	if (!s_ext_slots_initialized)
@@ -2087,10 +2110,8 @@ static void snapshot_apply_to_live_preset(const SnapshotSlot_t *src)
 static void snapshot_load_for_preset(uint8_t PresetNum)
 {
 	s_edit_all_snaps = 0U;
-	/* Build 022 WORSHIP: factory presets (>= SYS_BANK_NUM_MIN) load their stored
-	 * Scenes from the SysBank tail too; legacy presets without Scenes still fall
-	 * back to 4 cloned snapshots. */
-	if (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U)
+	if ((PresetNum <= USER_BANK_NUM_MAX) &&
+	    (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U))
 	{
 		s_active_snap = s_cur_snapshots.default_snap & 3U;
 		snapshot_apply_to_live_preset(&s_cur_snapshots.snap[s_active_snap]);
@@ -3146,8 +3167,8 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 		PresetParaTemp.LoadAlgorNum[i] = algorNum;
 	}
 
-	/* Load extended slot map (user bank or Build 022 WORSHIP factory tail) before checking/clamping parameters */
-	if (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U)
+	/* Load extended slot map (if present for user presets) before checking/clamping parameters */
+	if ((PresetNum <= USER_BANK_NUM_MAX) && (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U))
 	{
 		has_ext = 1U;
 		for (uint8_t i = 0U; i < EXT_SLOTS_COUNT; i++)
