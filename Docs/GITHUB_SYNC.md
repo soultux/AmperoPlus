@@ -4,7 +4,7 @@ This repository lives as a **fork** of the manufacturer firmware:
 
 | Remote | URL | Purpose |
 |---|---|---|
-| `origin` | `https://github.com/soultux/AmperoMini.git` | Champs Lab fork (push here) |
+| `origin` | `https://github.com/soultux/AmperoPlus.git` | Champs Lab / Ampero+ fork (push here; renamed from `AmperoMini`, GitHub keeps redirects) |
 | `upstream` | `https://github.com/hotonelabs/AmperoMini.git` | Hotone official firmware (read-only, pull updates) |
 
 Because `origin` is a real GitHub fork of `hotonelabs/AmperoMini`, GitHub keeps the
