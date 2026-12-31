@@ -8,6 +8,7 @@
 #include "FlashDataProcess.h"
 #include "fsl_src.h"
 #include "config.h"
+extern const uint16_t AudioAlgorCun[MAX_ALGOR_NUM];
 PresetPara_t SysexPresetPara;
 
 uint8_t *BankNameStr = 0;
@@ -1085,7 +1086,17 @@ void UploadGlobalData(uint8_t buff[])
 	buff[dataLen+1] = (crc&0x0f);
 }
 
-uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_t *presetPara)
+static uint8_t PresetExportCategory(const PresetExtSlots_t *ext, uint16_t slot)
+{
+	if ((slot < EXT_SLOTS_COUNT) && ext && (ext->slot[slot].category < EXT_CAT_COUNT))
+	{
+		return ext->slot[slot].category;
+	}
+	return (uint8_t)slot;
+}
+
+uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_t *presetPara,
+                            const PresetExtSlots_t *ext)
 {
 	uint16_t dataLen;
 	uint8_t crc;
@@ -1157,11 +1168,7 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			}
 			else
 			{
-				uint16_t cat = presetPara->EXPTargetAlgorMode[j][i];
-				if (cat < EXT_SLOTS_COUNT)
-				{
-					cat = (uint16_t)GetSlotCategory((uint8_t)cat);
-				}
+				uint16_t cat = PresetExportCategory(ext, presetPara->EXPTargetAlgorMode[j][i]);
 				AlgorNumberToEncode(cat, presetPara->EXPTargetAlgorEffect[j][i], AlgorEncode);
 				presetPara->EXPTargetAlgorMode         [j][i] += 1;
 			}	
@@ -1180,12 +1187,15 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 		uint32_t paraNum;
 		uint16_t syncFlag[6]={0},returnVal,flag;
 		uint16_t vaule,maxVaule;
+		uint8_t cat = PresetExportCategory(ext, (uint16_t)j);
+		uint16_t model = presetPara->LoadAlgorNum[j];
+		if ((cat >= EXT_CAT_COUNT) || (model >= AudioAlgorCun[cat]))
+		{
+			model = 0U;
+		}
 
 		ArrayPack8(&buff[PresentAddr1ModuleState*2 + (66*j)],presetPara->AlgorOFFON[j]);
-		{
-			uint16_t cat = (uint16_t)GetSlotCategory((uint8_t)j);
-			AlgorNumberToEncode(cat, presetPara->LoadAlgorNum[j], AlgorEncode);
-		}
+		AlgorNumberToEncode(cat, model, AlgorEncode);
 		ArrayPack16(&buff[PresentAddr1Effect*2 + (66*j)],AlgorEncode[0]);
 
 		for(i=0;i<ALGOR_PARA_NUM;i++)
@@ -1193,11 +1203,11 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			ArrayPack128(&buff[PresentAddr1Param*2 + (66*j) + i*4],0);
 		}
 
-		paraNum = GetPareNum(j, presetPara->LoadAlgorNum[j]);
+		paraNum = GetPareNum(cat, model);
 		for(i=0;i<paraNum;i++)
 		{
 			flag = 0;
-			returnVal = JudgeSyncProc(j, presetPara->LoadAlgorNum[j], syncFlag);
+			returnVal = JudgeSyncProc(cat, model, syncFlag);
 
 			if(returnVal!=0)
 			{
@@ -1259,9 +1269,7 @@ uint32_t Upload_Preset_Data(uint8_t bank,uint8_t patch,uint8_t *buff,PresetPara_
 			{
 				if(KNOB_FUNC_PC_MCU[j] < 9)
 				{
-					uint16_t cat = (DealVaule16[0] < EXT_SLOTS_COUNT)
-					             ? (uint16_t)GetSlotCategory((uint8_t)DealVaule16[0])
-					             : DealVaule16[0];
+					uint16_t cat = PresetExportCategory(ext, DealVaule16[0]);
 					AlgorNumberToEncode(cat, DealVaule16[1], AlgorEncode);
 				}
 				DealVaule16[0] = j;
@@ -1413,11 +1421,18 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 		uint32_t paraNum;
 		uint16_t syncFlag[6]={0},returnVal,flag;
 		uint16_t vaule,maxVaule,syncPara[1];
+		uint8_t cat = (uint8_t)GetSlotCategory((uint8_t)j);
+		uint16_t model;
 
 		GetAlgor(j, Algor, Offon);
+		model = Algor[0];
+		if ((cat >= EXT_CAT_COUNT) || (model >= AudioAlgorCun[cat]))
+		{
+			model = 0U;
+		}
 
 		ArrayPack8(&buff[PresentAddr1ModuleState*2 + (66*j)],Offon[0]);
-		AlgorNumberToEncode((uint16_t)GetSlotCategory((uint8_t)j), Algor[0], AlgorEncode);
+		AlgorNumberToEncode(cat, model, AlgorEncode);
 		ArrayPack16(&buff[PresentAddr1Effect*2 + (66*j)],AlgorEncode[0]);
 
 		for(i=0;i<ALGOR_PARA_NUM;i++)
@@ -1425,19 +1440,19 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 			ArrayPack128(&buff[PresentAddr1Param*2 + (66*j) + i*4],0);
 		}
 
-		paraNum = GetPareNum(j, Algor[0]);
+		paraNum = GetPareNum(cat, model);
 		for(i=0;i<paraNum;i++)
 		{
 			flag = 0;
-			GetPara(j, Algor[0], i, Parameters);
+			GetPara(j, model, i, Parameters);
 
-			returnVal = JudgeSyncProc(j, Algor[0], syncFlag);
+			returnVal = JudgeSyncProc(cat, model, syncFlag);
 
 			if(returnVal!=0)
 			{
 				if(i == syncFlag[1])
 				{
-					GetPara(j, Algor[0], syncFlag[0], syncPara);
+					GetPara(j, model, syncFlag[0], syncPara);
 					if(syncPara[0])
 					{
 						maxVaule = syncFlag[2];
@@ -1450,7 +1465,7 @@ uint32_t UploadUseData(uint8_t bank,uint8_t patch,uint8_t *buff)
 				}
 				else if(i == syncFlag[4] && returnVal == 2)
 				{
-					GetPara(j, Algor[0], syncFlag[3], syncPara);
+					GetPara(j, model, syncFlag[3], syncPara);
 					if(syncPara[0])
 					{
 						maxVaule = syncFlag[5];
@@ -2520,6 +2535,8 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 		case MIDI_RUNING_DATA:
 			{
 				uint8_t patchNum,bank,patch;
+				PresetExtSlots_t sysex_ext;
+				uint8_t sysex_has_ext = 0U;
 
 				if(midiAddr == MIDI_PRESENT_DATA)
 				{
@@ -2536,6 +2553,10 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 				ReadParaSet(patchNum,
 							0, 
 							&SysexPresetPara);
+				if (midiAddr == MIDI_PRESENT_DATA)
+				{
+					sysex_has_ext = (ReadFlashPresetExtSlots(patchNum, &sysex_ext) == 0U) ? 1U : 0U;
+				}
 
 				memset(&MidiIRDataBuff_t,0,sizeof(MidiIRDataBuff_t));
 
@@ -2543,7 +2564,8 @@ void SysExRequestDeal(MidiCmd_t *midiCmd)
 				{
 					Upload_Preset_Data(bank,
 									   patch,
-									   MidiIRPatchDataBuff,(PresetPara_t*)&SysexPresetPara);
+									   MidiIRPatchDataBuff,(PresetPara_t*)&SysexPresetPara,
+									   sysex_has_ext ? &sysex_ext : NULL);
 				}
 				else 
 				{

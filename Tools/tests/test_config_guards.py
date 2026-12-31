@@ -306,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B026")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B027")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -465,6 +465,26 @@ class TestConfigGuards(unittest.TestCase):
         fn2 = src[start2:]
         self.assertNotIn("_assert_", fn2)
         self.assertIn("Paratype >= MAX_ALGOR_NUM", fn2)
+
+    def test_b027_pc_editor_remap_export_categories(self):
+        """Build 027: PC-editor preset/current-state export uses the exported
+        preset's own ext-slot map (not the live one) and always passes the
+        slot's category to GetPareNum/JudgeSyncProc for remapped Any-Effect
+        slots, so PC Editor sync does not read out of bounds or hang."""
+        src = (REPO_ROOT / "Components" / "MIDI" / "MidiDeal.c").read_text(encoding="utf-8", errors="replace")
+        start = src.index("uint32_t Upload_Preset_Data(")
+        end = src.index("uint32_t UploadUseData(", start)
+        up = src[start:end]
+        self.assertIn("PresetExportCategory", up)
+        self.assertIn("ReadFlashPresetExtSlots(patchNum, &sysex_ext)", src)
+        self.assertIn("GetPareNum(cat, model)", up)
+        self.assertIn("JudgeSyncProc(cat, model", up)
+        self.assertNotIn("GetPareNum(j, presetPara->LoadAlgorNum[j])", up)
+        us = src[end : src.index("void PresetEffective(", end)]
+        self.assertIn("GetSlotCategory((uint8_t)j)", us)
+        self.assertIn("GetPareNum(cat, model)", us)
+        self.assertIn("JudgeSyncProc(cat, model", us)
+        self.assertNotIn("GetPareNum(j, Algor[0])", us)
 
     def test_b024_save_guard(self):
         """Build 024: SavePara never passes out-of-range/sentinel IDs to
