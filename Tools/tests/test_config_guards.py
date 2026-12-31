@@ -306,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B023")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B024")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -449,6 +449,17 @@ class TestConfigGuards(unittest.TestCase):
         self.assertNotIn("arm_rfft_fast_f32(&st->rfft", pw)
         self.assertNotIn("arm_rfft_fast_init_f32", pw)
         self.assertNotIn("host_rfft", pw)
+
+    def test_b024_save_guard(self):
+        """Build 024: SavePara never passes out-of-range/sentinel IDs to
+        AlgorNumberToEncode, and SetSlotCategory restores the live model if
+        SetAlgor refuses the category switch."""
+        audio = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("safe_id >= AudioAlgorCun[cat]", audio)
+        self.assertIn("safe_id = 0U;", audio)
+        self.assertIn("HardwareParamter.PresetPara.LoadAlgorNum[slot_idx] == 0xFFFFU", audio)
+        self.assertIn("LoadAlgorNum[slot_idx] = prev_id;", audio)
+        self.assertIn("return 0U;", audio)
 
 
 if __name__ == "__main__":

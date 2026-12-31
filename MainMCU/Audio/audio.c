@@ -1864,6 +1864,18 @@ uint8_t SetSlotCategory(uint8_t slot_idx, uint8_t new_category, uint16_t preferr
 	/* Force SetAlgor to run even if numeric effect_id happens to equal prev_id */
 	HardwareParamter.PresetPara.LoadAlgorNum[slot_idx] = 0xFFFFU;
 	SetAlgor(slot_idx, chosen_id, offon);
+	if (HardwareParamter.PresetPara.LoadAlgorNum[slot_idx] == 0xFFFFU)
+	{
+		/* Build 024: SetAlgor refused the model (legacy conflict guard). Restore a
+		 * valid live model and slot map instead of leaving the 0xFFFF sentinel
+		 * behind, which later trips AlgorNumberToEncode() on Save. */
+		HardwareParamter.PresetPara.LoadAlgorNum[slot_idx] = prev_id;
+		s_cur_ext_slots.slot[slot_idx].category = prev_cat;
+		s_cur_ext_slots.slot[slot_idx].effect_id = prev_id;
+		ExtSlotsRefreshFlagsAndCrc(&s_cur_ext_slots);
+		(void)ADSP_SetSlotCategory(slot_idx, prev_cat);
+		return 0U;
+	}
 	return 1U;
 }
 
@@ -3230,9 +3242,20 @@ uint8_t SavePara(uint8_t PresetNum)
 	{
 		uint16_t safe_id = PresetParaTemp.LoadAlgorNum[i];
 		uint16_t encoded_algor = 0U;
-		if ((i < EXT_SLOTS_COUNT) && (GetSlotCategory((uint8_t)i) != (uint8_t)i))
+		if (i < EXT_SLOTS_COUNT)
 		{
-			/* Keep PresetPara_t valid for stock Hotone PC Editor; true mapping is stored in PresetExtSlots_t */
+			uint8_t cat = GetSlotCategory((uint8_t)i);
+			if ((cat != (uint8_t)i) || (safe_id >= AudioAlgorCun[cat]))
+			{
+				/* Keep PresetPara_t valid for stock Hotone PC Editor; the true
+				 * remapped category/id lives in PresetExtSlots_t. Also guards
+				 * stale/out-of-range live IDs so Save no longer asserts. */
+				safe_id = 0U;
+			}
+		}
+		else
+		{
+			/* DRUM / LOOP / TUNER models are always index 0 in PresetPara_t. */
 			safe_id = 0U;
 		}
 		AlgorNumberToEncode(i, safe_id, &encoded_algor);
