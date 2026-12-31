@@ -466,24 +466,27 @@ class TestConfigGuards(unittest.TestCase):
         self.assertNotIn("_assert_", fn2)
         self.assertIn("Paratype >= MAX_ALGOR_NUM", fn2)
 
-    def test_b028_worship_reverted(self):
-        """Build 028: WORSHIP pack removed. Stock Global EQ defaults (disabled),
-        factory bank tail containers no longer read, and WORSHIP assets/tests gone."""
+    def test_b028_worship_reverted_generic_features_kept(self):
+        """Build 028: WORSHIP pack removed (stock Global EQ OFF/flat, no worship
+        migration/assets), while the generic factory SysBank-tail containers for
+        scenes/ext-slots/modulators remain supported."""
         geq = (REPO_ROOT / "MainMCU" / "Audio" / "Algorithm" / "GlobalEQ" / "global_eq_parameters.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("const uint16_t Global_EQ_Def_Value[] = {100+100,12+100,1000+100,6+100,12+100,1040+100,12+100,50+100};", geq)
         self.assertNotIn("Build 022 WORSHIP mix contour", geq)
         audio = (REPO_ROOT / "MainMCU" / "Audio" / "audio.c").read_text(encoding="utf-8", errors="replace")
         self.assertNotIn("WorshipGlobalEQMigrate", audio)
         self.assertIn("GlobalPara->Reserve[EQ_ONOFF] = 0;", audio)
-        self.assertIn("(PresetNum <= USER_BANK_NUM_MAX) &&", audio)
+        # Generic factory-tail read capability preserved for scenes/ext-slots
         self.assertIn("ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots)", audio)
-        self.assertIn("(PresetNum <= USER_BANK_NUM_MAX) && (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U)", audio)
+        self.assertIn("ReadFlashPresetExtSlots(PresetNum, &ext_tmp)", audio)
+        self.assertNotIn("if ((PresetNum <= USER_BANK_NUM_MAX) && (ReadFlashPresetExtSlots(PresetNum, &ext_tmp)", audio)
         flash_c = (REPO_ROOT / "Drivers" / "FlexSPI" / "FlashDataProcess.c").read_text(encoding="utf-8", errors="replace")
-        for sym in ("FLASH_SYS_BANK_SNAPSHOT_OFFSET", "FLASH_SYS_BANK_EXT_SLOTS_OFFSET", "FLASH_SYS_BANK_MODULATORS_OFFSET", "Build 022 WORSHIP"):
-            self.assertNotIn(sym, flash_c)
+        for sym in ("FLASH_SYS_BANK_SNAPSHOT_OFFSET", "FLASH_SYS_BANK_EXT_SLOTS_OFFSET", "FLASH_SYS_BANK_MODULATORS_OFFSET"):
+            self.assertIn(sym, flash_c)
+        self.assertNotIn("Build 022 WORSHIP", flash_c)
         flash_h = (REPO_ROOT / "MainMCU" / "Config" / "FlashSpaceConfig.h").read_text(encoding="utf-8", errors="replace")
         for sym in ("FLASH_SYS_BANK_SNAPSHOT_OFFSET", "FLASH_SYS_BANK_EXT_SLOTS_OFFSET", "FLASH_SYS_BANK_MODULATORS_OFFSET"):
-            self.assertNotIn(sym, flash_h)
+            self.assertIn(sym, flash_h)
         for gone in ("Tools/worship_presets.py", "Tools/worship/SysBank_Worship.bin",
                      "Tools/tests/test_worship_presets.py", "Docs/WORSHIP_PACK.md",
                      "Docs/WORSHIP_BUILD023_NOTES.md"):

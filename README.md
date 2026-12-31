@@ -71,7 +71,7 @@ Every preset has **4 snapshots (`S1`–`S4`)** that switch bypass states, parame
 - **Changing a block's model preserves each snapshot's values** for the new model, clamped to its range (the active snapshot updates immediately).
 - Effect model and CAB IR slot stay preset-level (changing them reloads DSP binaries / re-initializes IR FFTs, so they cannot differ per snapshot).
 
-**How it works:** each snapshot (`SnapshotSlot_t`, 292 bytes, CRC-16) stores a 9-block bypass mask, all `param_val[9][15]`, patch volume and tap tempo. On recall, the MCU streams only the differences to the DSP over LPSPI1 using an atomic **BEGIN → DELTA → COMMIT** protocol (up to 7 parameter tuples per SPI packet, typically 1–2 packets). The DSP stages everything and commits inside `PendSV` right before the next 64-sample audio frame — **≤ 1.45 ms, atomically, inside the audio frame**. Stock `PresetPara_t` stays untouched; the snapshots live in the flash tail for user presets.
+**How it works:** each snapshot (`SnapshotSlot_t`, 292 bytes, CRC-16) stores a 9-block bypass mask, all `param_val[9][15]`, patch volume and tap tempo. On recall, the MCU streams only the differences to the DSP over LPSPI1 using an atomic **BEGIN → DELTA → COMMIT** protocol (up to 7 parameter tuples per SPI packet, typically 1–2 packets). The DSP stages everything and commits inside `PendSV` right before the next 64-sample audio frame — **≤ 1.45 ms, atomically, inside the audio frame**. Stock `PresetPara_t` stays untouched; the snapshots live in the flash tail for user presets and optionally in the factory `SysBank` tail (stock factory bank leaves it empty).
 
 ### 4×4 Modulators — 4 modulators, 4 routes each, per preset
 
@@ -241,7 +241,7 @@ flowchart LR
 | MainDSP `FIRMWARE_ROM` (ITCM) | 142,464 B | 144,384 B | 98.67 % |
 | MainDSP `FIRMWARE_RAM` (DTCM) | 85,304 B | 89,088 B | 95.75 % |
 | MainDSP `VOIDEO_SDRAM` | 2,627,888 B | 3,997,696 B | 65.74 % |
-| MainMCU `FIRMWARE_ROM` | 324,444 B | 325,888 B | 99.56 % |
+| MainMCU `FIRMWARE_ROM` | 324,508 B | 325,888 B | 99.58 % |
 | MainMCU `FIRMWARE_RAM` | 104,308 B | 110,592 B | 94.32 % |
 
 The budget is tight — especially MCU ROM (~3.2 KB free) and DSP RAM/ROM — which is why new features go to SDRAM or reclaimed regions, why unused drives were retired, and why every release carries a host test suite.

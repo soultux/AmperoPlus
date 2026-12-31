@@ -26,21 +26,21 @@
 - `MainMCU/Audio/audio.c`:
   - removido `WorshipGlobalEQMigrate`; `DefaultGlobalPara` volta a `EQ_ONOFF = 0`;
   - adicionada reversão única: se a pedal ainda tiver exatamente o contorno WORSHIP salvo,
-    restaura o default stock/OFF (EQ customizado do usuário é preservado);
-  - `snapshot_load_for_preset` e `ReadParaSet` voltam a ler snapshots/ext-slots somente do
-    banco do usuário (sem tail de fábrica do SysBank).
-- `Drivers/FlexSPI/FlashDataProcess.c`: `ReadFlashPresetSnapshots`,
-  `ReadFlashPresetExtSlots` e `ReadFlashPresetModulators` voltam ao comportamento stock
-  (sem offsets de tail WORSHIP no SysBank).
-- `MainMCU/Config/FlashSpaceConfig.h`: removidos `FLASH_SYS_BANK_*_OFFSET` e asserts.
-- Todas as outras melhorias preservadas: snapshots/ext-slots/moduladores para presets do
-  usuário, NAM v0.7/SlimmableContainer, performance B022/B023, hotfixes B024–B027.
+    restaura o default stock/OFF (EQ customizado do usuário é preservado).
+- **Infraestrutura genérica preservada** (não é WORSHIP): `snapshot_load_for_preset` e
+  `ReadParaSet` continuam aceitando snapshots/ext-slots no tail do SysBank de fábrica
+  (o banco stock deixa esse tail vazio, então cai no fallback normal), e
+  `ReadFlashPresetSnapshots/ExtSlots/Modulators` + `FLASH_SYS_BANK_*_OFFSET` continuam
+  disponíveis para futuros bancos de fábrica com cenas/mapas/moduladores. Apenas o pacote
+  WORSHIP e o contorno/migração de Global EQ WORSHIP foram removidos.
+- Todas as outras melhorias preservadas: snapshots/ext-slots/moduladores (inclusive tail
+  de fábrica genérico), NAM v0.7/SlimmableContainer, performance B022/B023, hotfixes B024–B027.
 
 ## Versão / validação
 - **`V2.2 Ampero+ ChampsLab B028`** (versão única; binário stock).
 - Testes host: **69/69 OK** (75 anteriores − 7 do Worship + guarda de reversão).
 - Build limpo: **0 warnings / 0 erros**.
 - DSP `FIRMWARE_ROM`: 142.464 / 144.384 B (98,67%); RAM 85.304 / 89.088 B (95,75%).
-- MCU `FIRMWARE_ROM`: 324.444 / 325.888 B (99,56%); RAM 104.308 / 110.592 B (94,32%).
-- `Ampero_Plus_ChampsLab_Build028.bin` — 7.881.136 bytes — SHA-256 `28554d73fed995f0a12627f4e559fdef5ef657dc9d6141a353fc8aaf52dc4302`
+- MCU `FIRMWARE_ROM`: 324.508 / 325.888 B (99,58%); RAM 104.308 / 110.592 B (94,32%).
+- `Ampero_Plus_ChampsLab_Build028.bin` — 7.881.200 bytes — SHA-256 `7c8f162f4c240cc21b6b8da4fb514883a215bae8456a327eb10eecc928c943b1`
 - Release único: `v2.2-b028` (binário stock, sem WORSHIP).

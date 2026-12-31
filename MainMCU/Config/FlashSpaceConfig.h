@@ -46,6 +46,26 @@
 		#error "系统Bank预设数据保存地址没有4K对齐"
 	#endif
 
+/* Factory SysBank tail containers (generic Champs Lab feature, also used by
+ * factory presets with scenes / Any-Effect maps / modulators):
+ *   0x10000 .. 0x2C53B : 99 x PresetSnapshots_t  (1,172 B = 116,028 B)
+ *   0x30000 .. 0x318BF : 99 x PresetExtSlots_t   (64 B = 6,336 B)
+ *   0x34000 .. 0x3B8A7 : 99 x PresetModulators_t (312 B = 30,888 B)
+ * All inside the 480 KiB SysBank partition. */
+#define FLASH_SYS_BANK_SNAPSHOT_OFFSET		(64*1024)
+#define FLASH_SYS_BANK_EXT_SLOTS_OFFSET		(192*1024)
+#define FLASH_SYS_BANK_MODULATORS_OFFSET	(208*1024)
+
+	#if ((FLASH_SYS_BANK_SNAPSHOT_OFFSET + 99*1172) > FLASH_SYS_BANK_DATA_SIZE)
+		#error "SysBank factory snapshots do not fit"
+	#endif
+	#if ((FLASH_SYS_BANK_EXT_SLOTS_OFFSET + 99*64) > FLASH_SYS_BANK_DATA_SIZE)
+		#error "SysBank factory ext slots do not fit"
+	#endif
+	#if ((FLASH_SYS_BANK_MODULATORS_OFFSET + 99*312) > FLASH_SYS_BANK_DATA_SIZE)
+		#error "SysBank factory modulators do not fit"
+	#endif
+
 #define FLASH_RSER_BANK_DATA_START_ADDER	(FLASH_SYS_BANK_DATA_START_ADDER+FLASH_SYS_BANK_DATA_SIZE)
 #define FLASH_RSER_BANK_DATA_SIZE			(480*1024)
 

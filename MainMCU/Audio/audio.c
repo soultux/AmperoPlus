@@ -2110,8 +2110,9 @@ static void snapshot_apply_to_live_preset(const SnapshotSlot_t *src)
 static void snapshot_load_for_preset(uint8_t PresetNum)
 {
 	s_edit_all_snaps = 0U;
-	if ((PresetNum <= USER_BANK_NUM_MAX) &&
-	    (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U))
+	/* Generic feature: factory presets may also carry scenes in the SysBank tail
+	 * (stock SysBank tail is empty, so stock presets fall back to 4 cloned snapshots). */
+	if (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U)
 	{
 		s_active_snap = s_cur_snapshots.default_snap & 3U;
 		snapshot_apply_to_live_preset(&s_cur_snapshots.snap[s_active_snap]);
@@ -3167,8 +3168,9 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 		PresetParaTemp.LoadAlgorNum[i] = algorNum;
 	}
 
-	/* Load extended slot map (if present for user presets) before checking/clamping parameters */
-	if ((PresetNum <= USER_BANK_NUM_MAX) && (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U))
+	/* Generic feature: extended slot map may live in user tail or factory SysBank tail
+	 * (stock SysBank tail is empty -> falls back to default slot categories). */
+	if (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U)
 	{
 		has_ext = 1U;
 		for (uint8_t i = 0U; i < EXT_SLOTS_COUNT; i++)
