@@ -108,6 +108,42 @@ const uint16_t AudioAlgorCun[MAX_ALGOR_NUM] ={
 static const volatile PresetPara_t *s_meta_preset_ctx = NULL;
 static const PresetExtSlots_t *s_meta_ext_ctx = NULL;
 
+/* Build 022 WORSHIP: once, migrate devices that still hold the old stock flat/disabled
+ * Global EQ (EQ OFF + old default table) to the new mix-ready contour. Any user that
+ * already enabled/customized the Global EQ (or simply turned it off after our defaults
+ * were saved) is left untouched. */
+static uint8_t WorshipGlobalEQMigrate(GlobalPara_t *GlobalPara)
+{
+	static const uint16_t legacy_defaults[EQ_PARA_SIZE] = {
+		200U, 112U, 1100U, 106U, 112U, 1140U, 112U, 150U
+	};
+	uint8_t i;
+	uint8_t matches_legacy = 1U;
+
+	if (GlobalPara->Reserve[EQ_ONOFF] != 0U)
+	{
+		return 0U;
+	}
+	for (i = 0U; i < EQ_PARA_SIZE; i++)
+	{
+		if (GlobalPara->Reserve[EQ_PARA + i] != legacy_defaults[i])
+		{
+			matches_legacy = 0U;
+			break;
+		}
+	}
+	if (matches_legacy == 0U)
+	{
+		return 0U;
+	}
+	GlobalPara->Reserve[EQ_ONOFF] = 1U;
+	for (i = 0U; i < EQ_PARA_SIZE; i++)
+	{
+		GlobalPara->Reserve[EQ_PARA + i] = GetParaDefaultValGlobalEQ(i);
+	}
+	return 1U;
+}
+
 static void DefaultGlobalPara(GlobalPara_t * GlobalPara)
 {
 	for(int i=0;i<(sizeof(HardwareParamter.GlobalPara));i++)
@@ -158,7 +194,9 @@ static void DefaultGlobalPara(GlobalPara_t * GlobalPara)
 	GlobalPara->Reserve[GLOBAL_LOOPERFS4_FUNC] = FS_None;
 	GlobalPara->Reserve[DISPLAY_SLEEP_TIME] = 5;
 
-	GlobalPara->Reserve[EQ_ONOFF] = 0;
+	/* Build 022 WORSHIP: default Global EQ = mix-ready guitar contour (enabled).
+	 * Values come from Global_EQ_Def_Value[] in global_eq_parameters.c. */
+	GlobalPara->Reserve[EQ_ONOFF] = 1;
 	for(uint8_t i=0;i<EQ_PARA_SIZE;i++)
 	{
 		GlobalPara->Reserve[EQ_PARA+i] = GetParaDefaultValGlobalEQ(i);
@@ -802,6 +840,7 @@ void AudioInit(HardwareParamter_t *HardwareParamter, Fun_t Fun)
 		Fun();
 
 	GlobalParaCheck(&HardwareParamter->GlobalPara);
+	uint8_t worship_eq_migrated = WorshipGlobalEQMigrate(&HardwareParamter->GlobalPara);
 	if (Fun)
 		Fun();
 
@@ -831,6 +870,10 @@ void AudioInit(HardwareParamter_t *HardwareParamter, Fun_t Fun)
 		Fun();
 
 	StructAudio.GlobalSavetime = 0;
+	if (worship_eq_migrated != 0U)
+	{
+		GlobalSave();
+	}
 	if (Fun)
 		Fun();
 
@@ -2032,8 +2075,10 @@ static void snapshot_apply_to_live_preset(const SnapshotSlot_t *src)
 static void snapshot_load_for_preset(uint8_t PresetNum)
 {
 	s_edit_all_snaps = 0U;
-	if ((PresetNum <= USER_BANK_NUM_MAX) &&
-	    (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U))
+	/* Build 022 WORSHIP: factory presets (>= SYS_BANK_NUM_MIN) load their stored
+	 * Scenes from the SysBank tail too; legacy presets without Scenes still fall
+	 * back to 4 cloned snapshots. */
+	if (ReadFlashPresetSnapshots(PresetNum, &s_cur_snapshots) == 0U)
 	{
 		s_active_snap = s_cur_snapshots.default_snap & 3U;
 		snapshot_apply_to_live_preset(&s_cur_snapshots.snap[s_active_snap]);
@@ -3079,8 +3124,8 @@ uint8_t ReadParaSet(uint8_t PresetNum,
 		PresetParaTemp.LoadAlgorNum[i] = algorNum;
 	}
 
-	/* Load extended slot map (if present for user presets) before checking/clamping parameters */
-	if ((PresetNum <= USER_BANK_NUM_MAX) && (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U))
+	/* Load extended slot map (user bank or Build 022 WORSHIP factory tail) before checking/clamping parameters */
+	if (ReadFlashPresetExtSlots(PresetNum, &ext_tmp) == 0U)
 	{
 		has_ext = 1U;
 		for (uint8_t i = 0U; i < EXT_SLOTS_COUNT; i++)
