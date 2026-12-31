@@ -1,4 +1,8 @@
-# Ampero+ WORSHIP PACK — Build 022
+# Ampero+ WORSHIP PACK — Build 024 (recomendado)
+
+> **Build 024** = WORSHIP Pack + performance do B023 (Morning Glory sem picos ao mexer nos
+> knobs, TS808 otimizado, Poly Whammy com FFT radix-4 em DTCM, Detune nativo) + hotfix de
+> save (`SavePara`/`SetSlotCategory`, assert `AlgorNumberToEncode`).
 
 Pacote de 16 presets de fábrica para **WORSHIP** (P01–P16) com 4 cenas zero-latency cada,
 moduladores por preset, efeitos nativos avançados (FDN Shimmer, FDN Plate, Dual Tape,
@@ -14,25 +18,29 @@ Os presets P17–P99 continuam sendo os 99 originais de fábrica (P17..P99 intac
 
 | Arquivo | Descrição |
 | :--- | :--- |
-| `Tools/Output/Ampero_Plus_Worship_Build022.bin` | **Firmware USB para gravar** (MainMCU + MainDSP + SysWavIR + SysBank Worship) |
+| `Tools/Output/Ampero_Plus_Worship_Build024.bin` | **Firmware USB para gravar (recomendado)** (MainMCU + MainDSP + SysWavIR + SysBank Worship) |
+| `Tools/Output/Ampero_Plus_ChampsLab_Build024.bin` | Alternativa B024 com o mesmo firmware, mas **SysBank stock** (sem P01–P16 WORSHIP) |
 | `Tools/worship/SysBank_Worship.bin` | Banco de 480 KiB com P01–P16 Worship + containers de cenas/ext-slots/moduladores no final do arquivo |
 | `Tools/worship/worship_bank.json` | Metadados completos (cadeia, parâmetros por cena, moduladores, rotas, BPM, estimativa de CPU) |
 | `Tools/worship_presets.py` | Gerador reproduzível do banco (edite e rode `python3 Tools/worship_presets.py`) |
 | `Tools/tests/test_worship_presets.py` | Testes de CRC/estrutura/cenas/modulações/Global EQ |
 
 Build limpo em 2026-12-30 (WSL Ubuntu, `arm-none-eabi-gcc 14.2.1`):
-`make -j4 pack PACK_ARGS="--bank Tools/worship/SysBank_Worship.bin --output Tools/Output/Ampero_Plus_Worship_Build022.bin"`.
+`make -j4 pack PACK_ARGS="--bank Tools/worship/SysBank_Worship.bin --output Tools/Output/Ampero_Plus_Worship_Build024.bin"`.
 
-- Firmware: `Tools/Output/Ampero_Plus_Worship_Build022.bin` — **7.878.016 bytes**
-  — SHA-256 **`a2f66ee7e447abffa09170e13417ccf311feed9c6546e6040b5a72c5d3171d00`**
+- Firmware WORSHIP: `Tools/Output/Ampero_Plus_Worship_Build024.bin` — **7.879.672 bytes**
+  — SHA-256 **`80f42c0a23ac7a6df5cc063441e7e83c2250628c2b70642eb6b656b0e4746681`**
+- Firmware clean (stock bank): `Tools/Output/Ampero_Plus_ChampsLab_Build024.bin` — **7.879.672 bytes**
+  — SHA-256 **`c0ba4a09001a2b9f76ca5d4e687fefb6846964abda75066b7ac9bf9dd96175ff`**
 - `SysBank_Worship.bin` — **491.520 bytes** — SHA-256 `ed15c9081b722841c3f2c29c7acadf8a74633d407bb56290b889e69db1329a7f`
+- Release: `https://github.com/soultux/AmperoPlus/releases/tag/v2.2-b024-worship` (os dois binários anexados).
 
 ---
 
 ## 2. Como gravar e usar
 
 1. Conecte o Ampero Mini ao PC pelo USB-C e abra o PC Editor / updater.
-2. Escolha `Tools/Output/Ampero_Plus_Worship_Build022.bin` como firmware e atualize.
+2. Escolha `Tools/Output/Ampero_Plus_Worship_Build024.bin` como firmware e atualize.
 3. Ao ligar, os footswitches padrão continuam `PATCH -` / `PATCH +`; navegue até **P01–P16**.
 4. Cada preset worship tem **4 cenas**:
    - toque nos botões **S1 / S2 / S3 / S4** na Home (abaixo do nome do preset);
@@ -145,7 +153,7 @@ Todos os 16 presets têm 2 moduladores ativos (4 rotas cada, motor nativo do Bui
 
 ---
 
-## 5. O que mudou no firmware (Build 022)
+## 5. O que mudou no firmware (Build 022 + B023/B024)
 
 - `MainMCU/Config/FlashSpaceConfig.h`: novos offsets no tail do `SysBank.bin` (partição
   `FLASH_SYS_BANK_DATA`, 480 KiB):
@@ -163,9 +171,9 @@ Todos os 16 presets têm 2 moduladores ativos (4 rotas cada, motor nativo do Bui
 
 ### Orçamento / validação
 
-- MainMCU ROM: **322.780 / 325.888 B (99,05%)**, 3.108 B livres.
-- MainDSP: inalterado em relação ao Build 022 em working tree (detune nativo + Morning Glory B022).
-- Testes host: **66/66 OK** (inclui 7 novos testes do Worship Pack).
+- MainMCU ROM: **322.908 / 325.888 B (99,09%)**, ~2.980 B livres.
+- MainDSP ROM: **142.512 / 144.384 B (98,70%)** (B023: TS808/Morning Glory -O3 + FFT própria do Poly Whammy; B024 não muda DSP).
+- Testes host: **68/68 OK** (inclui 7 do Worship Pack + guarda do hotfix B024).
 - Estimativa estática de CPU dos novos presets (modelo `ext_slots.h`): ~43%–63% na cena base;
   pico com todos os blocos ativos em torno de ~75–77% (P12/P14) — abaixo do limite de 92%.
   Confira o medidor **DSP Load** na Home em uso real.
@@ -184,7 +192,7 @@ Todos os 16 presets têm 2 moduladores ativos (4 rotas cada, motor nativo do Bui
    de usuário; depois faça Factory Reset se quiser validar que o Global EQ volta ao padrão
    worship.
 7. Se quiser apenas o pacote de presets sem trocar o firmware, o `SysBank_Worship.bin` só
-   funciona com o MainMCU Build 022 (que lê o tail); em firmware anterior o tail é ignorado
+   funciona com o MainMCU Build 022 ou superior (B024 recomendado, que lê o tail); em firmware anterior o tail é ignorado
    (presets P01–P16 tocariam sem cenas/ext-slots e com o mapa padrão de categorias).
 
 ### Regerar o pacote
@@ -192,6 +200,6 @@ Todos os 16 presets têm 2 moduladores ativos (4 rotas cada, motor nativo do Bui
 ```bash
 cd /caminho/para/AmperoMini-build002
 python3 Tools/worship_presets.py        # gera Tools/worship/SysBank_Worship.bin + JSON
-make -j4 pack PACK_ARGS="--bank Tools/worship/SysBank_Worship.bin --output Tools/Output/Ampero_Plus_Worship_Build022.bin"
+make -j4 pack PACK_ARGS="--bank Tools/worship/SysBank_Worship.bin --output Tools/Output/Ampero_Plus_Worship_Build024.bin"
 make test
 ```
