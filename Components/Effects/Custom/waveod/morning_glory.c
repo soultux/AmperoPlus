@@ -12,12 +12,9 @@
  *    Newton solve (and its exp/div) from the 4x audio path;
  *  - the three stages and the 2x/4x half-band chain run in one inlined per-block
  *    loop (no per-sample function-pointer callbacks);
- *  - this file builds with -O3 for the audio path while dk_build keeps -Os via
- *    DK_BUILD_ATTR so matrix rebuilds do not inflate DSP ROM.
+ *  - this file builds with -O3 for the audio path; dk_build is shared out-of-line
+ *    in waveod_dk.c (compiled -Os) so matrix rebuilds do not inflate DSP ROM.
  */
-#if defined(__GNUC__) && !defined(__clang__)
-#define DK_BUILD_ATTR __attribute__((optimize("Os")))
-#endif
 #include "waveod_drive.h"
 #include "circuits/morning.h"
 
@@ -50,34 +47,154 @@ void waveod_morning_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
 {
 	WaveodMorningState_t *s = (WaveodMorningState_t *)state;
 	float k[4];
+	int i;
 	(void)sdram_bytes;
 	(void)tap_tempo;
 	if (!s) return;
 	s->rate = WAVEOD_SAMPLE_RATE;
 	s->set = 0U;
 	read_knobs(knob, k);
+	for (i = 0; i < 4; i++) s->pending_k[i] = k[i];
 	drive_init(&s->d, sdram_buf, k, 4);
 	dk_init(&s->s1, &MORNING_S1);
 	dk_init(&s->s2, &MORNING_S2);
 	dk_init(&s->s3, &MORNING_S3);
 	os4_init(&s->os);
+	s->build_active = 0U;
+	s->build_phase = 0U;
+	s->build_set = 0U;
+	s->build_wait = 0U;
+	s->tab_next = 0U;
+	s->tab_x = 0.0f;
 	build(s, 0U, k);
 }
 
+/* Build the tabulated S2 diode port in small chunks (same Newton sequence as dk_tab_build). */
+static inline void morning_tab_chunk(WaveodMorningState_t *s, unsigned set, uint16_t k0, uint16_t k1)
+{
+	dk_stage *st = &s->s2;
+	dk_mat_t *m = &st->m[set];
+	float qmax = MORNING_TAB_MAX;
+	float K = m->K[0][0];
+	float x = s->tab_x;
+	float tab_s = (float)(MORNING_TAB_N - 1U) / qmax;
+	m->tab = s->tab[set];
+	m->ntab = (int)MORNING_TAB_N;
+	m->tab_s = tab_s;
+	for (uint16_t k = k0; k < k1; k++)
+	{
+		float q = qmax * (float)k / (float)(MORNING_TAB_N - 1U);
+		for (int it = 0; it < 40; it++)
+		{
+			float g;
+			float ip = dk_port_i(st, 0, x, &g, 1u);
+			float dx = (x - q - K * ip) / (1.0f - K * g);
+			if (dx > 0.1f) dx = 0.1f;
+			else if (dx < -0.1f) dx = -0.1f;
+			x -= dx;
+			if (dk_fabsf(dx) < 1.0e-7f) break;
+		}
+		{
+			float g;
+			s->tab[set][k] = dk_port_i(st, 0, x, &g, 1u);
+		}
+	}
+	s->tab_x = x;
+}
+
+/* Polling runs inside the audio PendSV, so a knob move must not rebuild everything in one
+ * block. Wait for the knobs to settle (3 blocks), then spread the rebuild over ~11 blocks
+ * (s1, s2, 8x64 table points, s3) and publish only when complete; audio keeps using the
+ * previous set meanwhile. */
 void waveod_morning_poll(void *state, volatile uint16_t *knob, uint16_t *tap_tempo)
 {
 	WaveodMorningState_t *s = (WaveodMorningState_t *)state;
 	float k[4];
-	int set;
+	int i;
 	(void)tap_tempo;
 	if (!s) return;
-	if (s->d.cooldown > 0U) { s->d.cooldown--; return; }
 	read_knobs(knob, k);
-	set = drive_stale(&s->d, k, 4);
-	if (set < 0) return;
-	build(s, (unsigned)set, k);
-	dk_publish(&s->d.cur, (unsigned)set);
-	s->d.cooldown = 3U;
+
+	if (s->build_active)
+	{
+		int same = 1;
+		for (i = 0; i < 4; i++) if (k[i] != s->pending_k[i]) same = 0;
+		if (!same)
+		{
+			/* Knob moved during a rebuild: abort and wait for the new value to settle. */
+			s->build_active = 0U;
+			s->build_phase = 0U;
+			for (i = 0; i < 4; i++) s->pending_k[i] = k[i];
+			s->build_wait = 1U;
+			return;
+		}
+	}
+	else
+	{
+		int changed = 0, same = 1;
+		for (i = 0; i < 4; i++) if (k[i] != s->d.built[i]) changed = 1;
+		if (!changed)
+		{
+			s->build_wait = 0U;
+			return;
+		}
+		for (i = 0; i < 4; i++) if (k[i] != s->pending_k[i]) same = 0;
+		if (!same)
+		{
+			for (i = 0; i < 4; i++) s->pending_k[i] = k[i];
+			s->build_wait = 1U;
+			return;
+		}
+		if (s->build_wait < 3U)
+		{
+			s->build_wait++;
+			return;
+		}
+		/* Settled: snapshot rotations and start a spread rebuild into the back set. */
+		s->build_rot[0] = drive_rot(s->pending_k[0]);
+		s->build_rot[1] = drive_rot(s->pending_k[1]);
+		s->build_rot[2] = drive_log(drive_rot(s->pending_k[2]));
+		s->build_rot[3] = (s->pending_k[3] >= 0.5f) ? 0.0f : 1.0f;
+		s->build_set = (uint8_t)(dk_current(&s->d.cur) ^ 1U);
+		s->build_phase = 1U;
+		s->build_active = 1U;
+		s->tab_next = 0U;
+		s->tab_x = 0.0f;
+		s->build_wait = 0U;
+	}
+
+	switch (s->build_phase)
+	{
+	case 1U:
+		dk_build(&s->s1, &s->s1.m[s->build_set], s->d.work, s->build_rot, 2.0f * s->rate);
+		s->build_phase = 2U;
+		break;
+	case 2U:
+		dk_build(&s->s2, &s->s2.m[s->build_set], s->d.work, s->build_rot, 4.0f * s->rate);
+		s->build_phase = 3U;
+		break;
+	case 3U:
+	{
+		uint16_t end = (uint16_t)(s->tab_next + 64U);
+		if (end > MORNING_TAB_N) end = MORNING_TAB_N;
+		morning_tab_chunk(s, s->build_set, s->tab_next, end);
+		s->tab_next = end;
+		if (end >= MORNING_TAB_N) s->build_phase = 4U;
+		break;
+	}
+	case 4U:
+		dk_build(&s->s3, &s->s3.m[s->build_set], s->d.work, s->build_rot, 2.0f * s->rate);
+		for (i = 0; i < 4; i++) s->d.built[i] = s->pending_k[i];
+		dk_publish(&s->d.cur, s->build_set);
+		s->build_active = 0U;
+		s->build_phase = 0U;
+		s->d.cooldown = 0U;
+		break;
+	default:
+		s->build_active = 0U;
+		s->build_phase = 0U;
+		break;
+	}
 }
 
 static inline __attribute__((always_inline)) float s1_run(WaveodMorningState_t *s, float u)

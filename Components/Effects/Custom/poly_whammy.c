@@ -5,11 +5,11 @@
  *   1. 2x Half-Band decimated 22,050 Hz internal STFT (0.16 ms delay, 0.00 dB through 5 kHz,
  *      -41 dB at 16 kHz) with 2048-pt FFT -> EXACT 10.77 Hz/bin chord resolution (identical to
  *      4096-pt @ 44.1 kHz) at a fraction of the compute & SDRAM traffic!
- *   2. Both 8 KB FFT time and 8 KB FFT freq scratch buffers live in zero-wait-state DTCM
- *      (g_pw_dtcm_time / g_pw_dtcm_freq), while all 2048-pt CMSIS twiddle tables (~19.6 KB)
- *      stay hot inside the 32 KB Cortex-M7 D-cache.
+ *   2. In-place radix-4 1024-pt complex core + real FFT unpack/pack runs entirely in
+ *      zero-wait-state DTCM (8 KB FFT buffer + 8 KB twiddle table); no SDRAM twiddle or
+ *      bit-reversal tables are read from the audio path.
  *   3. Double-buffered ana_buf[2], mag_buf[2] + compact previous-peak synthesis metadata
- *      (no syn_buf copy: stage 1 writes only fft_freq, not a second full spectrum).
+ *      (no syn_buf copy: stage 1 writes only fft, not a second full spectrum).
  *   4. 2-Stage Pipelined PV Hop: for -48..+12 st (ha_step = 64 @ 22.05 kHz = 2 audio blocks),
  *      Stage 0 (Window + Forward 2048-pt FFT + Magnitudes) runs on block 2k and Stage 1
  *      (Peak Phase Lock + Complex Rotation + Inverse 2048-pt FFT + OLA) runs on block 2k+1.
@@ -43,14 +43,6 @@
 #define PW_AI_B2  ( 0.24356556f)
 #define PW_AI_A1  (-0.20472983f)
 #define PW_AI_A2  ( 0.17899208f)
-
-/* Shared 16 KB zero-wait-state DTCM FFT scratch on bare-metal MainDSP (8 KB time + 8 KB freq).
- * Only live inside Stage 0 or Stage 1 — never holds state across audio blocks, so multiple
- * Poly Whammy instances remain 100% reentrant and isolated. */
-#ifndef POLY_WHAMMY_HOST_TEST
-static float g_pw_dtcm_time[POLY_WHAMMY_FFT_SIZE] __attribute__((aligned(8)));
-static float g_pw_dtcm_freq[POLY_WHAMMY_FFT_SIZE] __attribute__((aligned(8)));
-#endif
 
 static inline float pw_clampf(float x, float lo, float hi)
 {
@@ -162,144 +154,201 @@ static inline void pw_fast_sincosf(float x, float *s_out, float *c_out)
 }
 
 /* ============================================================================
- * Host-Test Pure C99 2048-pt Real FFT (matches CMSIS arm_rfft_fast_f32 packed layout)
- * Packed layout:
- *   freq[0]     = Re(DC), freq[1]     = Re(Nyquist)
- *   freq[2*k]   = Re(k),  freq[2*k+1] = Im(k)   for k = 1 .. N/2-1
+ * In-place 2048-pt real FFT using a radix-4 1024-pt complex core.
+ * Packed layout (same as CMSIS arm_rfft_fast_f32):
+ *   buf[0]     = Re(DC), buf[1]     = Re(Nyquist)
+ *   buf[2*k]   = Re(k),  buf[2*k+1] = Im(k)   for k = 1 .. N/2-1
+ * FFT data and twiddle table (W_2048^k, k = 0..1023) both live in zero-wait DTCM;
+ * no SDRAM twiddle/bit-reversal tables and no per-hop second spectrum buffer.
  * ============================================================================ */
 #ifdef POLY_WHAMMY_HOST_TEST
+static float g_pw_host_fft[POLY_WHAMMY_FFT_SIZE] __attribute__((aligned(8)));
+static float g_pw_host_tw[POLY_WHAMMY_FFT_SIZE] __attribute__((aligned(8)));
+#define PW_FFT_BUF g_pw_host_fft
+#define PW_FFT_TW  g_pw_host_tw
+#else
+static float g_pw_dtcm_fft[POLY_WHAMMY_FFT_SIZE] __attribute__((aligned(8)));
+static float g_pw_dtcm_tw[POLY_WHAMMY_FFT_SIZE] __attribute__((aligned(8)));
+#define PW_FFT_BUF g_pw_dtcm_fft
+#define PW_FFT_TW  g_pw_dtcm_tw
+#endif
+static uint8_t g_pw_tw_ready = 0U;
 
-static void host_cfft_half(float *buf, int inverse)
+static void pw_twiddle_init(void)
+{
+	uint32_t k;
+	float *tw;
+	if (g_pw_tw_ready)
+	{
+		return;
+	}
+	tw = PW_FFT_TW;
+	for (k = 0U; k < 1024U; k++)
+	{
+		float s, c;
+		pw_fast_sincosf(-TWO_PI_F * (float)k * (1.0f / 2048.0f), &s, &c);
+		tw[2U * k] = c;
+		tw[2U * k + 1U] = s;
+	}
+	g_pw_tw_ready = 1U;
+}
+
+/* Forward 1024-pt complex FFT (unnormalized), radix-4 DIT, in-place. */
+static inline __attribute__((always_inline)) void pw_cfft_radix4(float *buf, const float *tw)
 {
 	const uint32_t N = POLY_WHAMMY_HALF_FFT;
-	uint32_t j = 0U;
-	for (uint32_t i = 0U; i < N; i++)
+	uint32_t i, len;
+	for (i = 0U; i < N; i++)
 	{
-		if (i < j)
+		uint32_t r = ((i & 3U) << 8) | ((i & 12U) << 4) | (i & 48U) |
+		             ((i & 192U) >> 4) | ((i & 768U) >> 8);
+		if (i < r)
 		{
-			float tr = buf[2U * i], ti = buf[2U * i + 1U];
-			buf[2U * i] = buf[2U * j];
-			buf[2U * i + 1U] = buf[2U * j + 1U];
-			buf[2U * j] = tr;
-			buf[2U * j + 1U] = ti;
+			uint32_t a = 2U * i, b = 2U * r;
+			float t0 = buf[a], t1 = buf[a + 1U];
+			buf[a] = buf[b]; buf[a + 1U] = buf[b + 1U];
+			buf[b] = t0; buf[b + 1U] = t1;
 		}
-		uint32_t bit = N >> 1;
-		while (j & bit)
-		{
-			j ^= bit;
-			bit >>= 1;
-		}
-		j |= bit;
 	}
-
-	float sign = inverse ? 1.0f : -1.0f;
-	for (uint32_t len = 2U; len <= N; len <<= 1)
+	for (len = 4U; len <= N; len <<= 2)
 	{
-		float ang = sign * TWO_PI_F / (float)len;
-		float wlen_r = cosf(ang), wlen_i = sinf(ang);
-		uint32_t half = len >> 1;
-		for (uint32_t i = 0U; i < N; i += len)
+		uint32_t q = len >> 2;
+		uint32_t step = 2048U / len;
+		uint32_t base, j;
+		for (base = 0U; base < N; base += len)
 		{
-			float wr = 1.0f, wi = 0.0f;
-			for (uint32_t k = 0U; k < half; k++)
+			for (j = 0U; j < q; j++)
 			{
-				uint32_t u = 2U * (i + k);
-				uint32_t v = 2U * (i + k + half);
-				float vr = buf[v] * wr - buf[v + 1U] * wi;
-				float vi = buf[v] * wi + buf[v + 1U] * wr;
-				float ur = buf[u], ui = buf[u + 1U];
-				buf[u]      = ur + vr;
-				buf[u + 1U] = ui + vi;
-				buf[v]      = ur - vr;
-				buf[v + 1U] = ui - vi;
-				float nwr = wr * wlen_r - wi * wlen_i;
-				wi = wr * wlen_i + wi * wlen_r;
-				wr = nwr;
+				uint32_t idx = j * step;
+				uint32_t i2 = idx << 1;
+				uint32_t i3 = idx * 3U;
+				float s3 = 1.0f;
+				float w1r, w1i, w2r, w2i, w3r, w3i;
+				uint32_t a0 = 2U * (base + j);
+				uint32_t a1 = a0 + 2U * q;
+				uint32_t a2 = a1 + 2U * q;
+				uint32_t a3 = a2 + 2U * q;
+				float x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
+				float t1r, t1i, t2r, t2i, t3r, t3i;
+				if (i3 >= 1024U) { i3 -= 1024U; s3 = -1.0f; }
+				w1r = tw[2U * idx];      w1i = tw[2U * idx + 1U];
+				w2r = tw[2U * i2];       w2i = tw[2U * i2 + 1U];
+				w3r = s3 * tw[2U * i3];  w3i = s3 * tw[2U * i3 + 1U];
+				x0r = buf[a0]; x0i = buf[a0 + 1U];
+				x1r = buf[a1]; x1i = buf[a1 + 1U];
+				x2r = buf[a2]; x2i = buf[a2 + 1U];
+				x3r = buf[a3]; x3i = buf[a3 + 1U];
+				t1r = x1r * w1r - x1i * w1i;
+				t1i = x1r * w1i + x1i * w1r;
+				t2r = x2r * w2r - x2i * w2i;
+				t2i = x2r * w2i + x2i * w2r;
+				t3r = x3r * w3r - x3i * w3i;
+				t3i = x3r * w3i + x3i * w3r;
+				buf[a0]      = x0r + t1r + t2r + t3r;
+				buf[a0 + 1U] = x0i + t1i + t2i + t3i;
+				buf[a1]      = x0r + t1i - t2r - t3i;
+				buf[a1 + 1U] = x0i - t1r - t2i + t3r;
+				buf[a2]      = x0r - t1r + t2r - t3r;
+				buf[a2 + 1U] = x0i - t1i + t2i - t3i;
+				buf[a3]      = x0r - t1i - t2r + t3i;
+				buf[a3 + 1U] = x0i + t1r - t2i - t3r;
 			}
 		}
 	}
-
-	if (inverse)
-	{
-		float inv_n = 1.0f / (float)N;
-		for (uint32_t i = 0U; i < 2U * N; i++)
-		{
-			buf[i] *= inv_n;
-		}
-	}
 }
 
-static void host_rfft_fwd(const float *in, float *out)
-{
-	memcpy(out, in, POLY_WHAMMY_FFT_SIZE * sizeof(float));
-	host_cfft_half(out, 0);
-
-	const uint32_t M = POLY_WHAMMY_HALF_FFT;
-	float z0r = out[0], z0i = out[1];
-	out[0] = z0r + z0i;
-	out[1] = z0r - z0i;
-
-	for (uint32_t k = 1U; k <= (M >> 1); k++)
-	{
-		uint32_t km = M - k;
-		float zkr = out[2U * k],  zki = out[2U * k + 1U];
-		float zmr = out[2U * km], zmi = out[2U * km + 1U];
-
-		float ar = 0.5f * (zkr + zmr);
-		float ai = 0.5f * (zki - zmi);
-		float br = 0.5f * (zki + zmi);
-		float bi = -0.5f * (zkr - zmr);
-
-		float ang = -TWO_PI_F * (float)k / (float)POLY_WHAMMY_FFT_SIZE;
-		float wr = cosf(ang), wi = sinf(ang);
-		float tr = wr * br - wi * bi;
-		float ti = wr * bi + wi * br;
-
-		out[2U * k]       = ar + tr;
-		out[2U * k + 1U]  = ai + ti;
-		if (km != k)
-		{
-			out[2U * km]      = ar - tr;
-			out[2U * km + 1U] = -(ai - ti);
-		}
-	}
-}
-
-static void host_rfft_inv(const float *freq, float *out)
+/* Forward 2048-pt real FFT in-place (input interleaved time samples). */
+static inline __attribute__((always_inline)) void pw_rfft_fwd(float *buf, const float *tw)
 {
 	const uint32_t M = POLY_WHAMMY_HALF_FFT;
-	float dc = freq[0], nyq = freq[1];
-	out[0] = 0.5f * (dc + nyq);
-	out[1] = 0.5f * (dc - nyq);
+	uint32_t k;
+	float z0r, z0i;
 
-	for (uint32_t k = 1U; k <= (M >> 1); k++)
+	pw_cfft_radix4(buf, tw);
+	z0r = buf[0];
+	z0i = buf[1];
+	buf[0] = z0r + z0i;
+	buf[1] = z0r - z0i;
+	for (k = 1U; k <= (M >> 1); k++)
 	{
 		uint32_t km = M - k;
-		float xkr = freq[2U * k],  xki = freq[2U * k + 1U];
-		float xmr = freq[2U * km], xmi = -freq[2U * km + 1U];
-
-		float ar = 0.5f * (xkr + xmr);
-		float ai = 0.5f * (xki + xmi);
-		float dr = xkr - xmr;
-		float di = xki - xmi;
-
-		float ang = TWO_PI_F * (float)k / (float)POLY_WHAMMY_FFT_SIZE;
-		float wr = cosf(ang), wi = sinf(ang);
-		float tr = 0.5f * (wr * dr - wi * di);
-		float ti = 0.5f * (wr * di + wi * dr);
-
-		out[2U * k]       = ar - ti;
-		out[2U * k + 1U]  = ai + tr;
-		if (km != k)
+		if (km == k)
 		{
-			out[2U * km]      = ar + ti;
-			out[2U * km + 1U] = -(ai - tr);
+			float zr = buf[2U * k];
+			float zi = buf[2U * k + 1U];
+			buf[2U * k] = zr;
+			buf[2U * k + 1U] = -zi;
+		}
+		else
+		{
+			float zkr = buf[2U * k],  zki = buf[2U * k + 1U];
+			float zmr = buf[2U * km], zmi = buf[2U * km + 1U];
+			float ar = 0.5f * (zkr + zmr);
+			float ai = 0.5f * (zki - zmi);
+			float br = 0.5f * (zki + zmi);
+			float bi = -0.5f * (zkr - zmr);
+			float wr = tw[2U * k], wi = tw[2U * k + 1U];
+			float tr = wr * br - wi * bi;
+			float ti = wr * bi + wi * br;
+			buf[2U * k]       = ar + tr;
+			buf[2U * k + 1U]  = ai + ti;
+			buf[2U * km]      = ar - tr;
+			buf[2U * km + 1U] = -(ai - ti);
 		}
 	}
-	host_cfft_half(out, 1);
 }
 
-#endif /* POLY_WHAMMY_HOST_TEST */
+/* Inverse 2048-pt real FFT in-place (packed spectrum -> interleaved time samples),
+ * normalized by 1/1024 as the CMSIS inverse real FFT path did. */
+static inline __attribute__((always_inline)) void pw_rfft_inv(float *buf, const float *tw)
+{
+	const uint32_t M = POLY_WHAMMY_HALF_FFT;
+	uint32_t k, i;
+	float dc = buf[0], nyq = buf[1];
+
+	buf[0] = 0.5f * (dc + nyq);
+	buf[1] = 0.5f * (dc - nyq);
+	for (k = 1U; k <= (M >> 1); k++)
+	{
+		uint32_t km = M - k;
+		if (km == k)
+		{
+			float xr = buf[2U * k], xi = buf[2U * k + 1U];
+			buf[2U * k] = xr;
+			buf[2U * k + 1U] = -xi;
+		}
+		else
+		{
+			float xkr = buf[2U * k],  xki = buf[2U * k + 1U];
+			float xmr = buf[2U * km], xmi = -buf[2U * km + 1U];
+			float ar = 0.5f * (xkr + xmr);
+			float ai = 0.5f * (xki + xmi);
+			float dr = xkr - xmr;
+			float di = xki - xmi;
+			float wr = tw[2U * k], wi = -tw[2U * k + 1U];
+			float tr = 0.5f * (wr * dr - wi * di);
+			float ti = 0.5f * (wr * di + wi * dr);
+			buf[2U * k]       = ar - ti;
+			buf[2U * k + 1U]  = ai + tr;
+			buf[2U * km]      = ar + ti;
+			buf[2U * km + 1U] = -(ai - tr);
+		}
+	}
+	/* Inverse complex FFT = conj(FFT(conj(Z))) / M */
+	for (i = 0U; i < M; i++)
+	{
+		buf[2U * i + 1U] = -buf[2U * i + 1U];
+	}
+	pw_cfft_radix4(buf, tw);
+	{
+		const float scale = 1.0f / (float)M;
+		for (i = 0U; i < M; i++)
+		{
+			buf[2U * i]      *= scale;
+			buf[2U * i + 1U] *= -scale;
+		}
+	}
+}
 
 /* ============================================================================
  * Initialization (fast, zero libm cosf calls)
@@ -323,9 +372,9 @@ void poly_whammy_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
 	sd = (PolyWhammySdram_t *)sdram_buf;
 	memset(sd, 0, sizeof(*sd));
 	st->sdram = sd;
+	pw_twiddle_init();
 
 #ifndef POLY_WHAMMY_HOST_TEST
-	arm_rfft_fast_init_f32(&st->rfft, POLY_WHAMMY_FFT_SIZE);
 #endif
 
 	/* Low-latency asymmetric 2048-pt Tukey-Hann analysis window @ 22.05 kHz:
@@ -382,13 +431,7 @@ void poly_whammy_init(void *state, void *sdram_buf, uint32_t sdram_bytes,
 static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, float ratio)
 {
 	PolyWhammySdram_t *sd = st->sdram;
-#ifdef POLY_WHAMMY_HOST_TEST
-	float * const fft_time = sd->fft_time;
-	float * const fft_freq = sd->fft_freq;
-#else
-	float * const fft_time = g_pw_dtcm_time;
-	float * const fft_freq = g_pw_dtcm_freq;
-#endif
+	float * const fft = PW_FFT_BUF;
 	uint8_t cur_slot = (uint8_t)(st->ana_slot ^ 1U);
 	uint8_t prev_slot = st->ana_slot;
 	float * const cur_ana = sd->ana_buf[cur_slot];
@@ -401,7 +444,7 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 	float mag_sum = 0.0f;
 	float max_mag = 0.0f;
 
-	/* 1. Extract windowed 2048-pt analysis frame into zero-wait-state DTCM fft_time */
+	/* 1. Extract windowed 2048-pt analysis frame into zero-wait-state DTCM fft */
 	{
 		uint32_t ridx = (uint32_t)(ana_end_idx - (int64_t)POLY_WHAMMY_FFT_SIZE) & POLY_WHAMMY_IN_RING_MASK;
 		const float *in_ring = sd->in_ring;
@@ -413,11 +456,11 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 			if (first > POLY_WHAMMY_ANA_RISE_LEN) first = POLY_WHAMMY_ANA_RISE_LEN;
 			for (n = 0U; n < first; n++)
 			{
-				fft_time[n] = in_ring[ridx + n] * rise[n];
+				fft[n] = in_ring[ridx + n] * rise[n];
 			}
 			for (; n < POLY_WHAMMY_ANA_RISE_LEN; n++)
 			{
-				fft_time[n] = in_ring[n - first] * rise[n];
+				fft[n] = in_ring[n - first] * rise[n];
 			}
 			ridx = (ridx + POLY_WHAMMY_ANA_RISE_LEN) & POLY_WHAMMY_IN_RING_MASK;
 		}
@@ -427,10 +470,10 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 			const uint32_t plat_len = POLY_WHAMMY_ANA_FALL_START - POLY_WHAMMY_ANA_RISE_LEN;
 			uint32_t first = POLY_WHAMMY_IN_RING_SIZE - ridx;
 			if (first > plat_len) first = plat_len;
-			memcpy(&fft_time[POLY_WHAMMY_ANA_RISE_LEN], &in_ring[ridx], first * sizeof(float));
+			memcpy(&fft[POLY_WHAMMY_ANA_RISE_LEN], &in_ring[ridx], first * sizeof(float));
 			if (first < plat_len)
 			{
-				memcpy(&fft_time[POLY_WHAMMY_ANA_RISE_LEN + first], &in_ring[0],
+				memcpy(&fft[POLY_WHAMMY_ANA_RISE_LEN + first], &in_ring[0],
 				       (plat_len - first) * sizeof(float));
 			}
 			ridx = (ridx + plat_len) & POLY_WHAMMY_IN_RING_MASK;
@@ -439,7 +482,7 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 		/* 1c. Falling half-Hann [1920..2047] */
 		{
 			const float *fall = sd->ana_fall;
-			float *dst = &fft_time[POLY_WHAMMY_ANA_FALL_START];
+			float *dst = &fft[POLY_WHAMMY_ANA_FALL_START];
 			uint32_t first = POLY_WHAMMY_IN_RING_SIZE - ridx;
 			if (first > POLY_WHAMMY_ANA_FALL_LEN) first = POLY_WHAMMY_ANA_FALL_LEN;
 			for (n = 0U; n < first; n++)
@@ -454,22 +497,18 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 	}
 
 	/* 2. Forward 2048-pt Real FFT: 1024-pt CFFT + unpack execute 100% in DTCM! */
-#ifdef POLY_WHAMMY_HOST_TEST
-	host_rfft_fwd(fft_time, fft_freq);
-#else
-	arm_rfft_fast_f32(&st->rfft, fft_time, fft_freq, 0);
-#endif
+	pw_rfft_fwd(fft, PW_FFT_TW);
 
 	/* 3. Magnitudes + Spectral Flux + Persist current analysis spectrum to double-buffer */
-	cur_ana[0] = fft_freq[0];
-	cur_ana[1] = fft_freq[1];
-	cur_mag[0] = fabsf(fft_freq[0]);
-	cur_mag[POLY_WHAMMY_HALF_FFT] = fabsf(fft_freq[1]);
+	cur_ana[0] = fft[0];
+	cur_ana[1] = fft[1];
+	cur_mag[0] = fabsf(fft[0]);
+	cur_mag[POLY_WHAMMY_HALF_FFT] = fabsf(fft[1]);
 
 	for (k = 1U; k < 24U; k++)
 	{
-		float re = fft_freq[2U * k];
-		float im = fft_freq[2U * k + 1U];
+		float re = fft[2U * k];
+		float im = fft[2U * k + 1U];
 		float m2 = re * re + im * im;
 		float m = pw_sqrtf(m2);
 		cur_ana[2U * k]      = re;
@@ -481,8 +520,8 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 	}
 	for (; k < POLY_WHAMMY_HALF_FFT; k++)
 	{
-		float re = fft_freq[2U * k];
-		float im = fft_freq[2U * k + 1U];
+		float re = fft[2U * k];
+		float im = fft[2U * k + 1U];
 		float m2 = re * re + im * im;
 		float m = pw_sqrtf(m2);
 		float diff = m - prev_mag[k];
@@ -528,13 +567,7 @@ static void poly_whammy_pv_stage0(PolyWhammyState_t *st, int64_t ana_end_idx, fl
 static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 {
 	PolyWhammySdram_t *sd = st->sdram;
-#ifdef POLY_WHAMMY_HOST_TEST
-	float * const fft_time = sd->fft_time;
-	float * const fft_freq = sd->fft_freq;
-#else
-	float * const fft_time = g_pw_dtcm_time;
-	float * const fft_freq = g_pw_dtcm_freq;
-#endif
+	float * const fft = PW_FFT_BUF;
 	const uint8_t cur_ana_slot  = st->ana_slot;
 	const uint8_t prev_ana_slot = (uint8_t)(cur_ana_slot ^ 1U);
 
@@ -572,7 +605,7 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 	}
 
 	/* 4. Zero-Phase Brickwall Cutoff + Peak-Only Scaled Identity Phase Locking.
-	 *    Writes only DTCM fft_freq (zero-wait IFFT); the previous synthesized spectrum
+	 *    Writes only DTCM fft (zero-wait IFFT); the previous synthesized spectrum
 	 *    phase is reconstructed from compact per-peak metadata instead of a full syn_buf. */
 	{
 		uint32_t k_cut = POLY_WHAMMY_HALF_FFT;
@@ -587,14 +620,14 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 			}
 		}
 
-		fft_freq[0] = cur_ana[0];
+		fft[0] = cur_ana[0];
 		if (ratio > 1.01f)
 		{
-			fft_freq[1] = 0.0f;
+			fft[1] = 0.0f;
 		}
 		else
 		{
-			fft_freq[1] = cur_ana[1];
+			fft[1] = cur_ana[1];
 		}
 
 		if (is_transient || (fabsf(ratio - 1.0f) < 1.0e-4f))
@@ -604,19 +637,19 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 			sd->prev_num_peaks = 0U;
 			for (k = 1U; k < flat_end; k++)
 			{
-				fft_freq[2U * k]      = cur_ana[2U * k];
-				fft_freq[2U * k + 1U] = cur_ana[2U * k + 1U];
+				fft[2U * k]      = cur_ana[2U * k];
+				fft[2U * k + 1U] = cur_ana[2U * k + 1U];
 			}
 			for (; k < k_cut; k++)
 			{
 				float t = (float)(k - k_taper_start) * (1.0f / 16.0f);
 				float g = 1.0f - t * t * (3.0f - 2.0f * t);
-				fft_freq[2U * k]      = cur_ana[2U * k] * g;
-				fft_freq[2U * k + 1U] = cur_ana[2U * k + 1U] * g;
+				fft[2U * k]      = cur_ana[2U * k] * g;
+				fft[2U * k + 1U] = cur_ana[2U * k + 1U] * g;
 			}
 			if (k_cut < POLY_WHAMMY_HALF_FFT)
 			{
-				memset(&fft_freq[2U * k_cut], 0,
+				memset(&fft[2U * k_cut], 0,
 				       (POLY_WHAMMY_HALF_FFT - k_cut) * 2U * sizeof(float));
 			}
 		}
@@ -760,8 +793,8 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 						{
 							float re = cur_ana[2U * k];
 							float im = cur_ana[2U * k + 1U];
-							fft_freq[2U * k]      = re * cur_cr - im * cur_sr;
-							fft_freq[2U * k + 1U] = re * cur_sr + im * cur_cr;
+							fft[2U * k]      = re * cur_cr - im * cur_sr;
+							fft[2U * k + 1U] = re * cur_sr + im * cur_cr;
 						}
 					}
 					/* Smooth 16-bin anti-aliasing rolloff [flat_end .. k_cut - 1] */
@@ -778,14 +811,14 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 							float g = 1.0f - t * t * (3.0f - 2.0f * t);
 							float re = cur_ana[2U * k];
 							float im = cur_ana[2U * k + 1U];
-							fft_freq[2U * k]      = (re * cur_cr - im * cur_sr) * g;
-							fft_freq[2U * k + 1U] = (re * cur_sr + im * cur_cr) * g;
+							fft[2U * k]      = (re * cur_cr - im * cur_sr) * g;
+							fft[2U * k + 1U] = (re * cur_sr + im * cur_cr) * g;
 						}
 					}
 				}
 				if (k_cut < POLY_WHAMMY_HALF_FFT)
 				{
-					memset(&fft_freq[2U * k_cut], 0,
+					memset(&fft[2U * k_cut], 0,
 					       (POLY_WHAMMY_HALF_FFT - k_cut) * 2U * sizeof(float));
 				}
 			}
@@ -793,24 +826,20 @@ static void poly_whammy_pv_stage1(PolyWhammyState_t *st, float ratio_now)
 			{
 				/* Silent frame: zero spectrum cleanly (DC/Nyquist already set above) */
 				sd->prev_num_peaks = 0U;
-				memset(&fft_freq[2], 0, (POLY_WHAMMY_FFT_SIZE - 2U) * sizeof(float));
+				memset(&fft[2], 0, (POLY_WHAMMY_FFT_SIZE - 2U) * sizeof(float));
 			}
 		}
 	}
 
 	/* 5. Inverse 2048-pt Real FFT: merge + 1024-pt CFFT execute 100% in DTCM! */
-#ifdef POLY_WHAMMY_HOST_TEST
-	host_rfft_inv(fft_freq, fft_time);
-#else
-	arm_rfft_fast_f32(&st->rfft, fft_freq, fft_time, 1);
-#endif
+	pw_rfft_inv(fft, PW_FFT_TW);
 
 	/* 6. Low-Latency Matched Overlap-Add of the Newest 256 Samples [1792..2047]
 	 *    n = 0..127 sits on the flat unity plateau (ana_win == 1.0);
 	 *    n = 128..255 sits on the 128-sample falling taper (ana_fall[n - 128]). */
 	{
 		uint32_t widx = (uint32_t)syn_idx & POLY_WHAMMY_OLA_MASK;
-		const float *syn_src = &fft_time[POLY_WHAMMY_SYN_OFFSET];
+		const float *syn_src = &fft[POLY_WHAMMY_SYN_OFFSET];
 		const float *syn_win = sd->syn_win;
 		const float *ana_fall = sd->ana_fall;
 		float *ola_acc = sd->ola_acc;

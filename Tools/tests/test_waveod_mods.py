@@ -39,8 +39,8 @@ int main(void)
     memset(workmem, 0, sizeof(workmem));
     waveod_morning_init(state, workmem, sizeof(workmem), k, &tap);
     for (b = 0; b < 300; b++) {
-        if (b == 100) { k[3] = 1; for (i = 0; i < 6; i++) waveod_morning_poll(state, k, &tap); }
-        if (b == 180) { k[0] = 200; k[1] = 220; for (i = 0; i < 6; i++) waveod_morning_poll(state, k, &tap); }
+        if (b == 100) { k[3] = 1; for (i = 0; i < 30; i++) waveod_morning_poll(state, k, &tap); }
+        if (b == 180) { k[0] = 200; k[1] = 220; for (i = 0; i < 30; i++) waveod_morning_poll(state, k, &tap); }
         for (i = 0; i < 64; i++) {
             double ph = (double)(b * 64 + i) * 2.0 * 3.141592653589793 * 220.0 / 44100.0;
             float x = (float)(0.35 * sin(ph));
@@ -59,6 +59,11 @@ int main(void)
                 if (fabs(v) > peak) peak = fabs(v);
             }
         }
+    }
+    if (((WaveodMorningState_t *)state)->build_active != 0U ||
+        ((WaveodMorningState_t *)state)->d.built[0] < 70.0f) {
+        printf("incremental poll did not publish settled knobs\n");
+        return 1;
     }
     rms = sqrt(rms / (50.0 * 128.0));
     if (!(rms > 0.001) || !(peak < 4.0)) {
@@ -405,13 +410,13 @@ class TestWaveodPorts(unittest.TestCase):
 
     def test_waveod_circuit_drives(self):
         srcs = [WAVEOD_DIR / n for n in (
-            "green_drive.c", "treble_boost.c", "rodent_dist.c")]
+            "waveod_dk.c", "green_drive.c", "treble_boost.c", "rodent_dist.c")]
         out = self._compile_and_run("waveod_drives_test", DRIVE_HARNESS, srcs)
         self.assertIn("WAVEOD_DRIVES_OK", out)
 
     def test_morning_glory_drive(self):
         out = self._compile_and_run("morning_glory_test", MORNING_HARNESS,
-                                    [WAVEOD_DIR / "morning_glory.c"])
+                                    [WAVEOD_DIR / "waveod_dk.c", WAVEOD_DIR / "morning_glory.c"])
         self.assertIn("MORNING_OK", out)
 
     def test_modulators_engine(self):

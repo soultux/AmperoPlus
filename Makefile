@@ -198,11 +198,11 @@ $(DSP_BUILD_DIR)/obj/Components/Effects/nam_a2_engine.o: COMMON_CFLAGS += -O3
 $(DSP_BUILD_DIR)/obj/Components/Effects/NativeFX/native_fx_engines.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/modulators_engine.o: COMMON_CFLAGS += -Os
 # waveod drives compile with the default -Os to keep DSP code size in budget.
-# Morning Glory's inlined audio path is -O3; its dk_build is kept -Os via DK_BUILD_ATTR.
-$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/green_drive.o: COMMON_CFLAGS += -Os
+# Morning Glory and Green Drive (TS808) use inlined -O3 audio paths; dk_build is shared (-Os).
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/treble_boost.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/rodent_dist.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/morning_glory.o: COMMON_CFLAGS += -O3
+$(DSP_BUILD_DIR)/obj/Components/Effects/Custom/waveod/green_drive.o: COMMON_CFLAGS += -O3
 # Polytune/YIN tuner engine: keep pitch YIN at -O3, size-friendly -Os for the rest
 $(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/tuner_engine.o: COMMON_CFLAGS += -Os
 $(DSP_BUILD_DIR)/obj/Components/Tuner/dsp/pitch.o: COMMON_CFLAGS += -O3

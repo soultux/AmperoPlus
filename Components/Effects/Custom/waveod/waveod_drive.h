@@ -155,6 +155,15 @@ typedef struct {
 	dk_stage s1, s2, s3;
 	os4_t os;
 	float tab[2][WAVEOD_TAB_N + 1];
+	/* Incremental knob-change rebuild (spread across audio blocks to avoid DSP spikes) */
+	float pending_k[4];
+	float build_rot[4];
+	float tab_x;
+	uint16_t tab_next;
+	uint8_t build_active;
+	uint8_t build_phase;
+	uint8_t build_set;
+	uint8_t build_wait;
 } WaveodMorningState_t;
 
 /* Native FX adapters (implemented in the per-effect C files). */

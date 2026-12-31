@@ -306,7 +306,7 @@ class TestConfigGuards(unittest.TestCase):
         m = re.search(r'^#define\s+DISPLAY_VERSIONS\s+"([^"]+)"', cfg, re.MULTILINE)
         self.assertIsNotNone(m)
         version = m.group(1)
-        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B022")
+        self.assertEqual(version, "V2.2 Ampero+ ChampsLab B023")
         self.assertNotIn("Mini", version)
 
         hw = (REPO_ROOT / "MainMCU" / "GUI" / "Screens" / "hardware_test_screen.c").read_text(
@@ -414,6 +414,41 @@ class TestConfigGuards(unittest.TestCase):
         )
         self.assertIn("prev_peak_bound", pw)
         self.assertIn("64.0f / r", pw)
+
+    def test_b023_performance_guards(self):
+        """Build 023: spread Morning Glory knob rebuilds across audio blocks (no DSP
+        spikes), TS808 Green Drive inlined -O3 path, shared out-of-line dk_build, and
+        Poly Whammy in-place radix-4 FFT with DTCM twiddles."""
+        makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("green_drive.o: COMMON_CFLAGS += -O3", makefile)
+        morning = (REPO_ROOT / "Components" / "Effects" / "Custom" / "waveod" / "morning_glory.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("morning_tab_chunk", morning)
+        self.assertIn("build_active", morning)
+        self.assertIn("build_wait < 3U", morning)
+        green = (REPO_ROOT / "Components" / "Effects" / "Custom" / "waveod" / "green_drive.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("green_run", green)
+        self.assertIn("s1_run", green)
+        self.assertIn("s2_run", green)
+        self.assertNotIn("os4_run2", green)
+        dsp_proj = (REPO_ROOT / "MainDSP" / "Project" / "MainDSP.uvprojx").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("waveod_dk.c", dsp_proj)
+        self.assertFalse((REPO_ROOT / "Components" / "Effects" / "Custom" / "waveod" / "waveod_dk.h").read_text(
+            encoding="utf-8", errors="replace"
+        ).count("static inline DK_BUILD_ATTR void dk_build"))
+        pw = (REPO_ROOT / "Components" / "Effects" / "Custom" / "poly_whammy.c").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        self.assertIn("pw_cfft_radix4", pw)
+        self.assertIn("pw_rfft_fwd", pw)
+        self.assertIn("pw_rfft_inv", pw)
+        self.assertIn("g_pw_dtcm_tw", pw)
+        self.assertNotIn("arm_rfft_fast_f32(&st->rfft", pw)
+        self.assertNotIn("arm_rfft_fast_init_f32", pw)
+        self.assertNotIn("host_rfft", pw)
 
 
 if __name__ == "__main__":

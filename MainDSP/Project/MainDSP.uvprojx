@@ -885,6 +885,11 @@
               <FilePath>..\..\Components\Effects\Custom\ZoomMS70-CDR\zoom_lofi_delay.c</FilePath>
             </File>
             <File>
+              <FileName>waveod_dk.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Components\Effects\Custom\waveod\waveod_dk.c</FilePath>
+            </File>
+            <File>
               <FileName>green_drive.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Components\Effects\Custom\waveod\green_drive.c</FilePath>

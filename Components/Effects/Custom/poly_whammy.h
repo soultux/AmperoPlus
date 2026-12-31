@@ -28,9 +28,6 @@
 
 #include <stdint.h>
 
-#ifndef POLY_WHAMMY_HOST_TEST
-#include "arm_math.h"
-#endif
 
 #define POLY_WHAMMY_SAMPLE_RATE    44100.0f
 #define POLY_WHAMMY_INTERNAL_SR    22050.0f
@@ -81,10 +78,6 @@ typedef struct
 	float ana_rise[POLY_WHAMMY_ANA_RISE_LEN];            /*  3 KB asymmetric rise ramp [0..767] */
 	float ana_fall[POLY_WHAMMY_ANA_FALL_LEN];            /* 0.5 KB asymmetric fall ramp [1920..2047] */
 	float syn_win[POLY_WHAMMY_SYN_WIN_SIZE];             /*  1 KB 256-pt Hann synthesis window */
-#ifdef POLY_WHAMMY_HOST_TEST
-	float fft_time[POLY_WHAMMY_FFT_SIZE];                /*  8 KB time-domain FFT scratch (host) */
-	float fft_freq[POLY_WHAMMY_FFT_SIZE + 2U];           /*  8 KB freq-domain FFT scratch (host) */
-#endif
 	float ana_buf[2][POLY_WHAMMY_FFT_SIZE];              /* 16 KB double-buffered analysis spectra */
 	float mag_buf[2][POLY_WHAMMY_NUM_BINS];              /*  8 KB double-buffered magnitudes */
 	uint16_t peaks[POLY_WHAMMY_MAX_PEAKS];               /* 0.25 KB detected spectral peak indices */
@@ -107,9 +100,6 @@ typedef struct
 typedef struct
 {
 	PolyWhammySdram_t *sdram;
-#ifndef POLY_WHAMMY_HOST_TEST
-	arm_rfft_fast_instance_f32 rfft;
-#endif
 	int64_t  in_written;       /* Total 22.05 kHz samples written into in_ring */
 	int64_t  ana_pos_i;        /* Integer part of fractional analysis frame end in in_ring */
 	float    ana_pos_f;        /* Fractional part [0, 1) of ana_pos */
