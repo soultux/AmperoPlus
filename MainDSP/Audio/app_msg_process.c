@@ -898,7 +898,15 @@ static int Process1(msg_struct *msg)
             }
             else if (cmd_idx == 0xFFFEU && byte_len >= 1U)
             {
-                nam_a2_dsp_stage_commit(payload[0]);
+                /* Runs asynchronously in the audio task (SPI replies are sent in the
+                 * ISR before Process1), so the result is applied here: a rejected
+                 * blob leaves the engine invalidated/passthrough. MCU pre-validates
+                 * weight/ring/slot limits with the shared nam_a2_format.h helpers
+                 * before flashing, so out-of-spec models never reach Flash. */
+                if (nam_a2_dsp_stage_commit(payload[0]) != 0)
+                {
+                    nam_a2_dsp_invalidate();
+                }
             }
             else if (cmd_idx == 0xFFFDU)
             {

@@ -6,13 +6,13 @@
 
 <p align="center">
   <strong>MAX POWER. MINI SIZE.</strong><br>
-  <em>Experimental, AI-assisted community firmware fork · Build 024 · Worship Pack included</em>
+  <em>Experimental, AI-assisted community firmware fork · Build 025 · Worship Pack included</em>
 </p>
 
 <p align="center">
-  <img alt="Firmware" src="https://img.shields.io/badge/firmware-Build%20024%20%C2%B7%20Ampero%2B-2FA4BD?style=for-the-badge&amp;labelColor=11202D">
+  <img alt="Firmware" src="https://img.shields.io/badge/firmware-Build%20025%20%C2%B7%20Ampero%2B-2FA4BD?style=for-the-badge&amp;labelColor=11202D">
   <img alt="Base" src="https://img.shields.io/badge/base-Hotone%20V2.2-F2A33A?style=for-the-badge&amp;labelColor=11202D">
-  <img alt="Host tests" src="https://img.shields.io/badge/host%20tests-68%2F68%20passing-2E9E6B?style=for-the-badge&amp;labelColor=11202D">
+  <img alt="Host tests" src="https://img.shields.io/badge/host%20tests-70%2F70%20passing-2E9E6B?style=for-the-badge&amp;labelColor=11202D">
   <img alt="Status" src="https://img.shields.io/badge/status-experimental%20%C2%B7%20use%20at%20your%20own%20risk-C0392B?style=for-the-badge&amp;labelColor=11202D">
 </p>
 
@@ -37,16 +37,16 @@
 
 Hey — welcome to the lab! 👋
 
-**Ampero+** is a community exploration of what the **Hotone Ampero Mini** can do once you open the hood. It is built as a fork of Hotone Labs' source-available **V2.2** firmware release and has grown through 24 builds of new DSP, new UI, new control options and new ways to play: any effect in any block, zero-latency snapshots, 4×4 modulators, polyphonic pitch shifting, circuit-modeled drives, NAM A2 Lite amp captures, a 6-string Polytune, deep MIDI control, a desktop emulator with a macOS AU plugin, and a 16-preset **Worship Pack**.
+**Ampero+** is a community exploration of what the **Hotone Ampero Mini** can do once you open the hood. It is built as a fork of Hotone Labs' source-available **V2.2** firmware release and has grown through 25 builds of new DSP, new UI, new control options and new ways to play: any effect in any block, zero-latency snapshots, 4×4 modulators, polyphonic pitch shifting, circuit-modeled drives, NAM A2 Lite amp captures, a 6-string Polytune, deep MIDI control, a desktop emulator with a macOS AU plugin, and a 16-preset **Worship Pack**.
 
 Everything here is shared in the spirit of learning and tone-chasing. Read it, build it, bend it — just remember the big red box above.
 
 | | |
 | :--- | :--- |
 | **Base** | Hotone Ampero Mini V2.2 source release ([`hotonelabs/AmperoMini`](https://github.com/hotonelabs/AmperoMini)) |
-| **Latest documented build** | **Build 024** — on-device tag `V2.2 Ampero+ ChampsLab B024` |
-| **Flashable packages** | `Tools/Output/Ampero_Plus_ChampsLab_Build024.bin` (regular) and `Tools/Output/Ampero_Plus_Worship_Build024.bin` (with the Worship Pack bank) — generated locally, `.bin` files are git-ignored |
-| **Host test suite** | **68/68 passing** (`make test`) |
+| **Latest documented build** | **Build 025** — on-device tag `V2.2 Ampero+ ChampsLab B025` |
+| **Flashable packages** | `Tools/Output/Ampero_Plus_ChampsLab_Build025.bin` (regular) and `Tools/Output/Ampero_Plus_Worship_Build025.bin` (with the Worship Pack bank) — generated locally, `.bin` files are git-ignored |
+| **Host test suite** | **72/72 passing** (`make test`) |
 | **License** | Source Available, non-commercial (Hotone Audio) + MIT for waveod-derived files |
 
 ---
@@ -109,14 +109,14 @@ Every preset can carry **4 modulators (`MOD 1`–`MOD 4`)**, each with **4 route
 
 ### NAM A2 Lite amp captures
 
-Run **Neural Amp Modeler** WaveNet captures (v0.5 A1 and v0.6 A2 / A2 Lite) natively on the pedal in **8 dedicated slots** at the end of the `AMP` block (`NAM A2 1`…`NAM A2 8`, indices 60–67).
+Run **Neural Amp Modeler** WaveNet captures (v0.5/v0.6/v0.7, including **SlimmableContainer** TONE3000 packs) natively on the pedal in **8 dedicated slots** at the end of the `AMP` block (`NAM A2 1`…`NAM A2 8`, indices 60–67).
 
-- Up to 16,000 weights in fp16 inside a 32 KiB flash slot (fp32 also supported for small models); 256 KiB flash partition (`0x00620000`).
+- Up to 15,900 weights in fp16 inside a 32 KiB flash slot (fp32 also supported for small models); 256 KiB flash partition (`0x00620000`).
 - **Automatic 48 kHz → 44.1 kHz resampling** (exact-rational 147/160, 4-point Catmull-Rom cubic) for community captures trained at 48 kHz.
 - Six knobs: **Gain** (input trim ±12 dB), **VOL**, **Bass** (120 Hz shelf), **Middle** (750 Hz peak, Q 0.8), **Treble** (3.2 kHz shelf) and a pre-model **Gate**. An empty slot passes clean audio through the EQ section.
 - Upload / inspect / render / list / delete with [`Tools/nam_tool.py`](Tools/nam_tool.py) over USB-C MIDI SysEx (or convert `.nam` → `.nama2` offline). Hot-reloads the DSP if the slot is active.
 
-**How it works:** `nam_a2_engine.c` compiles at `-O3`; causal dilated-convolution ring buffers (32,768 floats, 128 KiB) live in the AMP SDRAM region, reads are split into non-wrapping spans with 4×-unrolled `VFMA.F32`-friendly MAC loops, EQ/gate coefficients are cached until a knob moves, and `__DMB()` barriers make live slot hot-reload safe. The MCU streams the `.nama2` blob to the DSP over LPSPI1; the DSP verifies the CRC-32, unpacks fp16 → fp32 and starts inference. Because NAM A2 uses the fixed AMP arena and a single global engine, **no other AMP-category slot** (legacy amp, Sound Clone or another NAM) can coexist with it in the same preset map — the guard rejects the conflict. Other categories, including any Any-Effect remaps, are unaffected. Start with Nano / Feather / A2 Lite sizes for full-chain headroom. See [`Docs/NAM_A2.md`](Docs/NAM_A2.md).
+**How it works:** the hot WaveNet core in `nam_a2_engine.c` compiles at `-O3`; causal dilated-convolution ring buffers (40,960 floats, 160 KiB; the 32 KiB upload staging overlays them) live in the AMP SDRAM region, reads are split into non-wrapping spans with 4×-unrolled `VFMA.F32`-friendly MAC loops, EQ/gate coefficients are cached until a knob moves, and `__DMB()` barriers make live slot hot-reload safe. The MCU streams the `.nama2` blob to the DSP over LPSPI1; the DSP verifies the CRC-32, unpacks fp16 → fp32 and starts inference. Build 025 adds native support for NAM v0.7 per-layer kernels/activations/gating, a causal Conv1D head and up to 24 layers. `Tools/nam_tool.py` automatically selects the largest **SlimmableContainer** submodel that fits MainDSP (e.g. the `0.5` submodel of TONE3000 packs, 1,870 weights, ~40% estimated load); use `--slim <max_value>` to force another. The `.nama2` format is now v2 (824-byte header), so re-upload `.nam` captures after updating. Because NAM A2 uses the fixed AMP arena and a single global engine, **no other AMP-category slot** (legacy amp, Sound Clone or another NAM) can coexist with it in the same preset map — the guard rejects the conflict. Other categories, including any Any-Effect remaps, are unaffected. Start with Nano / Feather / A2 Lite or Slimmable 0.5 sizes for full-chain headroom. See [`Docs/NAM_A2.md`](Docs/NAM_A2.md).
 
 ### Polytune 6-string tuner and a 25 Hz floor
 
@@ -158,7 +158,7 @@ USB-C **class-compliant USB MIDI** (no drivers) with a full control map, plus an
 - **Boot splash:** 800×480 animated GIF, **48 frames**, 1.92 s on the pedal — “AMPERO MINI // CUSTOM FIRMWARE”, signal-wave emblem, **AMPERO+** with an amber “+”, “MAX POWER. MINI SIZE.”, and the 9 signal-chain pills. Only the wave strip (`y = 111..190`) changes between frames; the rest is a static base frame. The firmware version is drawn on top by the MCU.
 - **Default theme “Ampero+” (skin 0):** deep navy background `#0B101B`, slate panels `#11202D` / `#182B3C`, cyan primary controls, amber highlights, cool light-grey text `#EDEAE8`. The other 7 skins (Red, Blue, Purple, Cyan, Green, Orange, Burg. Mist) remain selectable in **Global › Display**.
 - **Snapshot pills** highlight in cyan to match the theme; **footswitch LEDs** are blue by default and the TAP tempo LED flashes cyan/green in time.
-- **Version and About:** the build's `DISPLAY_VERSIONS` tag (e.g. `V2.2 Ampero+ ChampsLab B024` for Build 024) is shown in the splash footer, **Global › About** and the hardware test screen.
+- **Version and About:** the build's `DISPLAY_VERSIONS` tag (e.g. `V2.2 Ampero+ ChampsLab B025` for Build 025) is shown in the splash footer, **Global › About** and the hardware test screen.
 
 **How it works:** `Assets/Power_ON.gif` is embedded into `MainMCU/GUI/Assets/Images/Power_ON.c` by [`Tools/splash_tool.py`](Tools/splash_tool.py) (`build Assets/Power_ON.gif --pad-black --install`), which validates the GIF (GIF89a, 256-color global palette, first full frame + delta frames, no interlace) and keeps `power_on_screen.c`'s extern size in sync. emWin decodes frames on the fly from flash — no extra RAM — and the delta frames only compress the wave strip (~13–14 KB per frame). The splash screen with `Power_ON.orig.gif` is the stock reference.
 
@@ -172,7 +172,7 @@ A complete factory-bank pack for worship players, built into the `Ampero_Plus_Wo
 - Scenes cover ambient shimmer pads, dotted-eighth delay, edge-of-breakup, lead, acoustic, lo-fi, octave/pitch and swells. P12 uses the Poly Whammy for +12 / −12 / octave-pad scenes; P10 uses the Zoom Lo-Fi Delay.
 - `P17`–`P99` keep the original factory presets. To customise a Worship preset, **Save** it to a user slot (`U01`–`U99`): scenes, Any-Effect maps and modulators are stored with it, and you can then rename, copy or edit it.
 
-**How it works:** [`Tools/worship_presets.py`](Tools/worship_presets.py) regenerates `Tools/worship/SysBank_Worship.bin` (480 KiB: the 99-preset bank with P01–P16 replaced, plus factory-tail containers for scenes at `0x10000`, Any-Effect maps at `0x30000` and modulators at `0x34000`) and a JSON manifest, and `Tools/tests/test_worship_presets.py` validates CRCs, structure, scenes, modulations and the Global EQ. On the device, the MCU reads snapshots/Any-Effect maps/modulators for factory presets from the `SysBank` tail (`BankNum 99..197`) while user writes stay in the user tail. The pack only works with the matching Build 022 MCU firmware or newer (**Build 024 recommended**; `SysBank_Worship.bin` alone is not enough). Static CPU estimate is ~43–70 % on base scenes and ~56–77 % at peak — always check the **DSP Load** meter on the pedal. Full details: [`Docs/WORSHIP_PACK.md`](Docs/WORSHIP_PACK.md).
+**How it works:** [`Tools/worship_presets.py`](Tools/worship_presets.py) regenerates `Tools/worship/SysBank_Worship.bin` (480 KiB: the 99-preset bank with P01–P16 replaced, plus factory-tail containers for scenes at `0x10000`, Any-Effect maps at `0x30000` and modulators at `0x34000`) and a JSON manifest, and `Tools/tests/test_worship_presets.py` validates CRCs, structure, scenes, modulations and the Global EQ. On the device, the MCU reads snapshots/Any-Effect maps/modulators for factory presets from the `SysBank` tail (`BankNum 99..197`) while user writes stay in the user tail. The pack only works with the matching Build 022 MCU firmware or newer (**Build 025 recommended**; `SysBank_Worship.bin` alone is not enough). Static CPU estimate is ~43–70 % on base scenes and ~56–77 % at peak — always check the **DSP Load** meter on the pedal. Full details: [`Docs/WORSHIP_PACK.md`](Docs/WORSHIP_PACK.md).
 
 ### Desktop emulator and macOS AUv2 plugin
 
@@ -191,7 +191,7 @@ No Keil required on Linux or macOS: install `arm-none-eabi-gcc`, GNU Make and Py
 make -j8 pack                 # builds MainDSP + MainMCU and packs the USB .bin into Tools/Output/
 make dsp                      # DSP only
 make mcu                      # MCU only
-make test                     # host test suite (66 tests)
+make test                     # host test suite (72 tests)
 make clean
 ```
 
@@ -216,10 +216,10 @@ Formats and safe-editing workflows are described in [`Docs/BIN_FORMATS.md`](Docs
 
 - **Live DSP load meter** on Home/Edit with real-time CPU % and a colour-coded bar (green → amber → red overload warning), plus per-slot profiling (`DSP_PROFILE_SLOTS=1`, see [`Docs/DSP_PROFILING.md`](Docs/DSP_PROFILING.md)).
 - **Cortex-M7 tuning:** 32-byte burst `memcpy`/`memset` for fast emWin UI rendering, FMA contraction and `-O3` on hot audio files, `-Os` on the rest to stay inside the stock 141 KB `FIRMWARE_ROM` window.
-- **Optimizations in Builds 022–024:** Morning Glory clipping tabulated + inlined (`-O3`) with incremental knob rebuilds (debounced, spread over blocks to avoid DSP spikes), TS808 Green Drive inlined `-O3`, stock Detune model IDs overridden by a native optimized engine, Poly Whammy memory/hop improvements plus an in-place radix-4 real FFT with DTCM twiddles; Build 024 hardens preset save against invalid/0xFFFF algorithm IDs and rolls back failed slot category changes.
+- **Optimizations in Builds 022–025:** Morning Glory clipping tabulated + inlined (`-O3`) with incremental knob rebuilds (debounced, spread over blocks to avoid DSP spikes), TS808 Green Drive inlined `-O3`, stock Detune model IDs overridden by a native optimized engine, Poly Whammy memory/hop improvements plus an in-place radix-4 real FFT with DTCM twiddles; Build 024 hardens preset save against invalid/0xFFFF algorithm IDs and rolls back failed slot category changes; Build 025 adds NAM v0.7 / SlimmableContainer support (up to 24 layers, per-layer kernels/activations/gating, causal Conv1D head) with the DSP hot core still at `-O3` and cold paths at `-Os`.
 - **Build 021 cleanup:** retired Muff Lite and Round Fuzz to free ~14.1 KB of DSP ROM; old presets/Any-Effect maps automatically fall back / migrate (ext-slots v1 → v2).
 - **Notable fixes:** stock ITCM layout restored so legacy blobs and the DSP boot work (Build 018), QTMR2 clock gate for the tuner (Build 017), NR edit freeze (emWin SWIPELIST), Quick Access/EXP slot-vs-category crash, sync-dependent parameters (Custom Trem, Delay Time, Chorus, etc.) across snapshots/preset load/remapped slots, Global EQ 1 kHz step boundary, NAM/AMP arena conflict guard, snapshot model-change clamping, metadata table alignment regression tests.
-- **Host tests:** 66 tests in `Tools/tests/` covering snapshots, ext slots/config guards, Poly Whammy, waveod mods, Zoom effects, nam A2, tuner, splash, MIDI mapping, pack/bank/IR/drum tools, Worship presets and more.
+- **Host tests:** 72 tests in `Tools/tests/` covering snapshots, ext slots/config guards, Poly Whammy, waveod mods, Zoom effects, nam A2, tuner, splash, MIDI mapping, pack/bank/IR/drum tools, Worship presets and more.
 
 ---
 
@@ -248,14 +248,14 @@ flowchart LR
 | `0x00620000` (256 KiB) | NAM A2 captures: 8 slots × 32 KiB `.nama2` blobs with header + fp16/fp32 weights + CRC-32 |
 | Stock `PresetPara_t` (556 B) | Untouched — stock presets, PC Editor compatibility and Factory Reset behavior preserved |
 
-**Memory budget (Build 024):**
+**Memory budget (Build 025):**
 
 | Region | Used | Limit | Usage |
 | :--- | ---: | ---: | ---: |
-| MainDSP `FIRMWARE_ROM` (ITCM) | 142,512 B | 144,384 B | 98.70 % |
-| MainDSP `FIRMWARE_RAM` (DTCM) | 85,312 B | 89,088 B | 95.76 % |
+| MainDSP `FIRMWARE_ROM` (ITCM) | 142,464 B | 144,384 B | 98.67 % |
+| MainDSP `FIRMWARE_RAM` (DTCM) | 85,304 B | 89,088 B | 95.75 % |
 | MainDSP `VOIDEO_SDRAM` | 2,627,888 B | 3,997,696 B | 65.74 % |
-| MainMCU `FIRMWARE_ROM` | 322,908 B | 325,888 B | 99.09 % |
+| MainMCU `FIRMWARE_ROM` | 323,420 B | 325,888 B | 99.24 % |
 | MainMCU `FIRMWARE_RAM` | 104,308 B | 110,592 B | 94.32 % |
 
 The budget is tight — especially MCU ROM (~3.2 KB free) and DSP RAM/ROM — which is why new features go to SDRAM or reclaimed regions, why unused drives were retired, and why every release carries a host test suite.
@@ -294,17 +294,17 @@ sudo apt install gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eab
 brew install --cask gcc-arm-embedded
 
 make -j8 pack              # outputs Tools/Output/Ampero_Plus_firmware_<version>_<date>.bin (or --output NAME.bin)
-make test                  # host tests, 68/68 expected
+make test                  # host tests, 72/72 expected
 ```
 
-To produce the exact Build 024 package with the Worship Pack:
+To produce the exact Build 025 package with the Worship Pack:
 
 ```bash
 python3 Tools/worship_presets.py
-make -j4 pack PACK_ARGS="--bank Tools/worship/SysBank_Worship.bin --output Tools/Output/Ampero_Plus_Worship_Build024.bin"
+make -j4 pack PACK_ARGS="--bank Tools/worship/SysBank_Worship.bin --output Tools/Output/Ampero_Plus_Worship_Build025.bin"
 ```
 
-To build the plain Build 024 firmware: `make -j4 pack PACK_ARGS="--output Tools/Output/Ampero_Plus_ChampsLab_Build024.bin"`.
+To build the plain Build 025 firmware: `make -j4 pack PACK_ARGS="--output Tools/Output/Ampero_Plus_ChampsLab_Build025.bin"`.
 
 On Windows with Keil: build the `Firmware` target for `MainDSP` and `MainMCU`, then run `Tools/pack_usb.cmd` (Python 3.8+).
 
@@ -312,7 +312,7 @@ On Windows with Keil: build the `Firmware` target for `MainDSP` and `MainMCU`, t
 
 1. Download and install the **Hotone Ampero Mini PC Editor** from [hotone.com](https://www.hotone.com/) (Software section at the bottom of the page).
 2. Back up your presets, connect the pedal via USB-C and open the firmware update function in the editor.
-3. Select the generated `.bin` from `Tools/Output/` (e.g. `Ampero_Plus_Worship_Build024.bin`) and follow the prompts. Do not disconnect or power off while updating.
+3. Select the generated `.bin` from `Tools/Output/` (e.g. `Ampero_Plus_Worship_Build025.bin`) and follow the prompts. Do not disconnect or power off while updating.
 4. On boot you should see the animated **AMPERO+** splash and the version footer; check **Global › About** as well. The USB device will now enumerate as **Ampero+**.
 
 ### 3. Build the desktop emulator / AU plugin (macOS)
@@ -333,7 +333,7 @@ See [`Docs/BUILD.md`](Docs/BUILD.md) and [`Emulator/README.md`](Emulator/README.
 
 - [Build guide (Linux & macOS)](Docs/BUILD.md) · [High-level architecture](Docs/ARCHITECTURE.md) · [Firmware internals](Docs/FIRMWARE_INTERNALS.md)
 - [Snapshots guide](Docs/SNAPSHOTS.md) · [MIDI reference](Docs/MIDI.md) · [DIY hardware MIDI IN](Docs/MIDI_HARDWARE_MOD.md)
-- [NAM A2 Lite guide](Docs/NAM_A2.md) · [Worship Pack (Build 024)](Docs/WORSHIP_PACK.md) · [waveod study](Docs/WAVEOD_STUDY.md)
+- [NAM A2 Lite guide](Docs/NAM_A2.md) · [Worship Pack (Build 025)](Docs/WORSHIP_PACK.md) · [waveod study](Docs/WAVEOD_STUDY.md)
 - [Stock & custom effects index](Docs/Effects/README.md) · [Poly Whammy](Docs/Effects/Custom/poly_whammy.md)
 - [Binary formats & hacking guide](Docs/BIN_FORMATS.md) · [DSP profiling](Docs/DSP_PROFILING.md) · [Resource analysis (Build 020)](Docs/RESOURCE_ANALYSIS_B020.md)
 - [Desktop emulator & DAW plugin](Emulator/README.md) · [GitHub fork & sync notes](Docs/GITHUB_SYNC.md) · [Future modification plans](Docs/MODIFICATION_PLANS.md)

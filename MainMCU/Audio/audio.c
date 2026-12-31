@@ -2375,27 +2375,27 @@ void InvalidateNamA2Cache(void)
 	s_nam_a2_loaded_slot = 0xFFU;
 }
 
-void SetNamA2Slot(uint16_t Algor, uint16_t OFFON)
+uint8_t SetNamA2Slot(uint16_t Algor, uint16_t OFFON)
 {
 	uint32_t slot;
 	uint32_t blob_len = 0;
 
 	if (Algor < AMP_NAM_A2_BASE)
 	{
-		return;
+		return 1U;
 	}
 	slot = (uint32_t)(Algor - AMP_NAM_A2_BASE);
 	if (slot >= NAM_A2_MAX_SLOTS)
 	{
-		return;
+		return 0U;
 	}
 	if (!OFFON)
 	{
-		return;
+		return 1U;
 	}
 	if (s_nam_a2_loaded_slot == (uint8_t)slot)
 	{
-		return;
+		return 1U;
 	}
 
 	if (ReadFlashNamA2Data(slot, s_nam_a2_scratch, NAM_A2_SLOT_BYTES, &blob_len) == 0)
@@ -2403,7 +2403,9 @@ void SetNamA2Slot(uint16_t Algor, uint16_t OFFON)
 		if (ADSP_LoadNamA2Data((uint8_t)slot, s_nam_a2_scratch, blob_len))
 		{
 			s_nam_a2_loaded_slot = (uint8_t)slot;
+			return 1U;
 		}
+		return 0U;
 	}
 	else
 	{
@@ -2412,6 +2414,7 @@ void SetNamA2Slot(uint16_t Algor, uint16_t OFFON)
 			ADSP_ClearNamA2Data();
 		}
 		s_nam_a2_loaded_slot = 0xFFU;
+		return 0U;
 	}
 }
 

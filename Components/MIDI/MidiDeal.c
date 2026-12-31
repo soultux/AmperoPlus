@@ -3675,23 +3675,47 @@ void SysExSendDeal(MidiCmd_t *midiCmd)
 				{
 					const uint8_t *buf = GetNamA2ScratchBuf();
 					NamA2Header_t hdr;
+					uint8_t valid = 0U;
 					memcpy(&hdr, buf, NAM_A2_HEADER_SIZE);
 					if ((hdr.magic == NAM_A2_MAGIC) &&
-					    (hdr.format_ver == NAM_A2_FORMAT_VERSION) &&
-					    ((NAM_A2_HEADER_SIZE + hdr.payload_bytes) == s_nam_up_len) &&
-					    (nam_a2_expected_weights(&hdr) == hdr.num_weights) &&
-					    (nam_a2_compute_blob_crc32(buf, s_nam_up_len) == hdr.crc32))
+					    (hdr.format_ver == NAM_A2_FORMAT_VERSION))
 					{
-						if (WriteFlashNamA2Data(slot, buf, s_nam_up_len) == 0)
+						uint32_t exp_w = nam_a2_expected_weights(&hdr);
+						if ((exp_w > 0U) && (exp_w <= NAM_A2_MAX_WEIGHTS) &&
+						    (exp_w == hdr.num_weights))
 						{
-							InvalidateNamA2Cache();
-							GetAlgor(AMP_ALGOR_NUM, &ModuleAlgor, &ModuleOffon);
-							if (ModuleAlgor == (AMP_NAM_A2_BASE + slot))
+							uint32_t exp_payload = (hdr.flags & NAM_A2_FLAG_FP16_WEIGHTS)
+							                     ? (exp_w * 2U) : (exp_w * 4U);
+							uint32_t req_ring = nam_a2_required_ring_floats(&hdr);
+							if ((hdr.payload_bytes == exp_payload) &&
+							    ((NAM_A2_HEADER_SIZE + exp_payload) == s_nam_up_len) &&
+							    (req_ring > 0U) && (req_ring <= NAM_A2_RING_POOL_FLOATS) &&
+							    (nam_a2_compute_blob_crc32(buf, s_nam_up_len) == hdr.crc32))
 							{
-								SetNamA2Slot(ModuleAlgor, ModuleOffon);
+								valid = 1U;
 							}
+						}
+					}
+					if (valid && (WriteFlashNamA2Data(slot, buf, s_nam_up_len) == 0))
+					{
+						uint8_t load_ok = 1U;
+						InvalidateNamA2Cache();
+						GetAlgor(AMP_ALGOR_NUM, &ModuleAlgor, &ModuleOffon);
+						if (ModuleAlgor == (AMP_NAM_A2_BASE + slot))
+						{
+							load_ok = SetNamA2Slot(ModuleAlgor, ModuleOffon);
+						}
+						if (load_ok)
+						{
 							SetImportToneClone(1);
 							ok = 1U;
+						}
+						else
+						{
+							/* Do not leave a blob that MainDSP refused in Flash */
+							DeleteFlashNamA2Data(slot);
+							ADSP_ClearNamA2Data();
+							InvalidateNamA2Cache();
 						}
 					}
 				}

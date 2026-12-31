@@ -43,22 +43,22 @@ import zlib
 # ---------------------------------------------------------------------------
 
 NAM_A2_MAGIC = 0x32414D4E  # 'NMA2' little-endian
-NAM_A2_FORMAT_VERSION = 1
+NAM_A2_FORMAT_VERSION = 2
 NAM_A2_MAX_SLOTS = 8
 NAM_A2_SLOT_BYTES = 32 * 1024
 NAM_A2_NAME_LEN = 32
 
 NAM_A2_MAX_ARRAYS = 4
-NAM_A2_MAX_LAYERS_PER_ARRAY = 12
+NAM_A2_MAX_LAYERS_PER_ARRAY = 24
 NAM_A2_MAX_CHANNELS = 16
 NAM_A2_MAX_BOTTLENECK = 16
-NAM_A2_MAX_KERNEL = 5
+NAM_A2_MAX_KERNEL = 16
 NAM_A2_MAX_DILATION = 512
-NAM_A2_MAX_WEIGHTS = 16000
-NAM_A2_RING_POOL_FLOATS = 32768
+NAM_A2_MAX_WEIGHTS = 15900
+NAM_A2_RING_POOL_FLOATS = 40960
 NAM_A2_BLOCK_SIZE = 64
 
-NAM_A2_HEADER_SIZE = 264
+NAM_A2_HEADER_SIZE = 72 + NAM_A2_MAX_ARRAYS * 188
 NAM_A2_CRC_OFFSET = 68
 NAM_A2_FLAG_FP16_WEIGHTS = 1 << 0
 NAM_A2_FLAG_RESAMPLE_48K = 1 << 1
@@ -96,10 +96,10 @@ ACT_ID_TO_NAME = {
 }
 
 # Struct formats (little-endian, matching NamA2LayerArrayDesc_t & NamA2Header_t)
-# NamA2LayerArrayDesc_t (48 bytes):
-#   6x uint16 (12 B) + 8x uint8 (8 B) + 1x float (4 B) + 12x uint16 (24 B) = 48 B
-ARRAY_DESC_FMT = "<6H8Bf12H"
-assert struct.calcsize(ARRAY_DESC_FMT) == 48
+# NamA2LayerArrayDesc_t (188 bytes): 6x uint16 + 8x uint8 + 24 dilations (uint16)
+# + 24 kernel sizes + 24 activations + 24 gating modes (uint8) + 24 fp16 slopes.
+ARRAY_DESC_FMT = "<6H8B24H24B24B24B24H"
+assert struct.calcsize(ARRAY_DESC_FMT) == 188
 
 # Fixed part of NamA2Header_t (72 bytes):
 #   uint32 magic, uint16 format_ver, uint16 flags, 32s name,
@@ -155,7 +155,7 @@ def compute_blob_crc32(blob: bytes) -> int:
 
 def _next_pow2(v: int) -> int:
     p = 64
-    while p < v and p < 4096:
+    while p < v:
         p <<= 1
     return p
 
@@ -169,48 +169,75 @@ def expected_weights(arrays: list) -> int:
     total = 0
     if not arrays or len(arrays) > NAM_A2_MAX_ARRAYS:
         return 0
-    for arr in arrays:
+    for idx, arr in enumerate(arrays):
         c = arr["channels"]
         b = arr["bottleneck"] or c
         g = arr["groups_input"] or 1
-        conv_out = (2 * b) if arr["gated"] else b
-        k = arr["kernel_size"]
+        h1_active = bool(arr["head1x1_active"])
+        h1_out = arr["head1x1_out_channels"] if h1_active else arr["head_size"]
+        if h1_out == 0:
+            h1_out = arr["head_size"]
+        head_in = h1_out if h1_active else b
+        head_h = arr["head_size"]
+        head_k = arr["head_kernel_size"] or 1
         n_layers = len(arr["dilations"])
-        in_sz = arr["input_size"]
-        cond_sz = arr["condition_size"]
-        head_sz = arr["head_size"]
+
+        if idx > 0:
+            prev = arrays[idx - 1]
+            if (
+                arr["input_size"] != prev["channels"]
+                or head_in != prev["head_size"]
+            ):
+                return 0
 
         if (
             c <= 0 or c > NAM_A2_MAX_CHANNELS
             or b <= 0 or b > NAM_A2_MAX_BOTTLENECK
-            or k <= 0 or k > NAM_A2_MAX_KERNEL
             or n_layers <= 0 or n_layers > NAM_A2_MAX_LAYERS_PER_ARRAY
-            or in_sz <= 0 or in_sz > NAM_A2_MAX_CHANNELS
-            or cond_sz <= 0 or cond_sz > NAM_A2_MAX_CHANNELS
-            or head_sz <= 0 or head_sz > NAM_A2_MAX_CHANNELS
-            or (c % g) != 0 or (conv_out % g) != 0
+            or arr["input_size"] <= 0 or arr["input_size"] > NAM_A2_MAX_CHANNELS
+            or arr["condition_size"] != 1
+            or head_h <= 0 or head_h > NAM_A2_MAX_CHANNELS
+            or head_k <= 0 or head_k > NAM_A2_MAX_KERNEL
+            or (arr.get("groups_input_mixin", 1) or 1) != 1
+            or (c % g) != 0
+            or (h1_active and (h1_out <= 0 or h1_out > NAM_A2_MAX_CHANNELS))
+            or len(arr["kernel_sizes"]) != n_layers
+            or len(arr["activations"]) != n_layers
+            or len(arr["gating_modes"]) != n_layers
+            or len(arr["leaky_slopes"]) != n_layers
         ):
             return 0
 
-        total += c * in_sz
-        per_layer = conv_out * (c // g) * k + conv_out + conv_out * cond_sz
-        if arr["layer1x1_active"]:
-            per_layer += c * b + c
-        if arr["head1x1_active"]:
-            per_layer += head_sz * b + head_sz
-        total += per_layer * n_layers
+        total += c * arr["input_size"]
+        for l in range(n_layers):
+            k = arr["kernel_sizes"][l]
+            d = arr["dilations"][l]
+            gated = 1 if arr["gating_modes"][l] != 0 else 0
+            conv_out = (2 * b) if gated else b
+            if (
+                k <= 0 or k > NAM_A2_MAX_KERNEL
+                or d <= 0 or d > NAM_A2_MAX_DILATION
+                or arr["gating_modes"][l] > 2
+                or arr["activations"][l] > 9
+                or (conv_out % g) != 0
+            ):
+                return 0
+            total += conv_out * (c // g) * k + conv_out
+            total += conv_out * arr["condition_size"]
+            if arr["layer1x1_active"]:
+                total += c * b + c
+            if h1_active:
+                total += h1_out * b + h1_out
 
-        if not arr["head1x1_active"]:
-            total += head_sz * b
-            if arr["head_bias"]:
-                total += head_sz
+        total += head_h * head_in * head_k
+        if arr["head_bias"]:
+            total += head_h
     return total
 
 
 def estimate_dsp_load(hdr: dict) -> dict:
     """Estimate MACs/sample, SDRAM ring usage, and Cortex-M7 @ 600 MHz CPU load."""
     arrays = hdr["arrays"]
-    sr = hdr.get("sample_rate", 44100) or 44100
     macs = 0
     activations = 0
     ring_floats = 0
@@ -220,26 +247,35 @@ def estimate_dsp_load(hdr: dict) -> dict:
         c = arr["channels"]
         b = arr["bottleneck"] or c
         g = arr["groups_input"] or 1
-        conv_out = (2 * b) if arr["gated"] else b
-        k = arr["kernel_size"]
-        head_sz = arr["head_size"]
-        in_sz = arr["input_size"]
-        cond_sz = arr["condition_size"]
+        h1_active = bool(arr["head1x1_active"])
+        h1_out = arr.get("head1x1_out_channels", 0) if h1_active else arr["head_size"]
+        if h1_active and not h1_out:
+            h1_out = arr["head_size"]
+        head_in = h1_out if h1_active else b
+        head_h = arr["head_size"]
+        head_k = arr["head_kernel_size"] or 1
+        head_bias = bool(arr["head_bias"])
 
-        macs += c * in_sz
-        for dil in arr["dilations"]:
+        macs += c * arr["input_size"]
+        for l, dil in enumerate(arr["dilations"]):
+            k = arr["kernel_sizes"][l]
+            gated = arr["gating_modes"][l] != 0
+            conv_out = (2 * b) if gated else b
             if dil <= 0 or dil > NAM_A2_MAX_DILATION:
-                warnings.append(f"Array {idx}: dilation {dil} exceeds max {NAM_A2_MAX_DILATION}")
+                warnings.append(f"Array {idx} layer {l}: dilation {dil} exceeds max {NAM_A2_MAX_DILATION}")
+            if k <= 0 or k > NAM_A2_MAX_KERNEL:
+                warnings.append(f"Array {idx} layer {l}: kernel {k} exceeds max {NAM_A2_MAX_KERNEL}")
             need = (k - 1) * dil + NAM_A2_BLOCK_SIZE
             ring_floats += _next_pow2(need) * c
-            macs += conv_out * (c // g) * k + conv_out * cond_sz
+            macs += conv_out * (c // g) * k + conv_out + conv_out * arr["condition_size"]
             if arr["layer1x1_active"]:
-                macs += c * b
-            if arr["head1x1_active"]:
-                macs += head_sz * b
+                macs += c * b + c
+            if h1_active:
+                macs += h1_out * b + h1_out
             activations += conv_out
-        if not arr["head1x1_active"]:
-            macs += head_sz * b
+        macs += head_h * head_in * head_k + (head_h if head_bias else 0)
+        if head_k > 1:
+            ring_floats += _next_pow2((head_k - 1) + NAM_A2_BLOCK_SIZE) * head_in
 
     # Cortex-M7 @ 600 MHz (-O3, 4x-unrolled linear MACs): ~1.8 cycles/MAC + ~18 cycles/act.
     # If 48 kHz SRC is active, WaveNet runs 48000/44100 = 1.0884x samples + ~200 cycles/sample SRC.
@@ -264,7 +300,15 @@ def estimate_dsp_load(hdr: dict) -> dict:
     fits_dsp = (
         0 < w_count <= NAM_A2_MAX_WEIGHTS
         and ring_floats <= NAM_A2_RING_POOL_FLOATS
-        and all(1 <= d <= NAM_A2_MAX_DILATION for arr in arrays for d in arr["dilations"])
+        and all(
+            1 <= int(a["dilations"][l]) <= NAM_A2_MAX_DILATION
+            and 1 <= int(a["kernel_sizes"][l]) <= NAM_A2_MAX_KERNEL
+            and int(a["gating_modes"][l]) <= 2
+            for a in arrays
+            for l in range(len(a["dilations"]))
+        )
+        and all(len(a["dilations"]) <= NAM_A2_MAX_LAYERS_PER_ARRAY for a in arrays)
+        and (NAM_A2_HEADER_SIZE + 2 * w_count) <= NAM_A2_SLOT_BYTES
     )
     return {
         "weights": w_count,
@@ -326,7 +370,7 @@ def _extract_level_gains(
     return in_gain, out_gain
 
 
-def parse_nam_json(
+def _parse_wavenet_model(
     doc: dict,
     name_override: str = None,
     input_gain_db: float = 0.0,
@@ -334,16 +378,15 @@ def parse_nam_json(
     normalize_loudness: bool = False,
     resample_48k: bool = None,
 ) -> tuple:
-    """Parse a loaded .nam JSON dict into (header_dict, weights_list)."""
-    arch = str(doc.get("architecture", ""))
-    if arch.lower() != "wavenet":
-        raise ValueError(
-            f"Unsupported NAM architecture {arch!r}. Only 'WaveNet' (including NAM A1 / A2 / A2 Lite) is supported."
-        )
-
+    """Parse a plain WaveNet model dict (.nam v0.5 / v0.6 / v0.7)."""
     cfg = doc.get("config") or {}
-    if cfg.get("slimmable"):
-        raise ValueError("Slimmable NAM models are not yet supported; export a fixed-width A2 Lite capture.")
+    if cfg.get("condition_dsp") is not None:
+        raise ValueError("WaveNet condition_dsp is not supported on Ampero Mini.")
+    if cfg.get("head") is not None:
+        raise ValueError(
+            "WaveNet post-stack 'head' networks are not supported on Ampero Mini; "
+            "use a capture with head=null / A2 Lite."
+        )
 
     raw_layers = cfg.get("layers_configs") or cfg.get("layers")
     if not raw_layers or not isinstance(raw_layers, list):
@@ -370,12 +413,26 @@ def parse_nam_json(
                     f"use a non-FiLM WaveNet A1 / A2 Lite capture."
                 )
 
-        l1x1_spec = lc.get("layer1x1")
-        if isinstance(l1x1_spec, dict) and int(l1x1_spec.get("groups", 1)) > 1:
-            raise ValueError(f"Array {idx}: grouped layer1x1 (groups={l1x1_spec['groups']}) is not supported.")
-        h1x1_spec = lc.get("head1x1")
-        if isinstance(h1x1_spec, dict) and int(h1x1_spec.get("groups", 1)) > 1:
-            raise ValueError(f"Array {idx}: grouped head1x1 (groups={h1x1_spec['groups']}) is not supported.")
+        groups_input = int(lc.get("groups_input", 1) or 1)
+        groups_input_mixin = int(lc.get("groups_input_mixin", 1) or 1)
+        if groups_input_mixin != 1:
+            raise ValueError(f"Array {idx}: groups_input_mixin={groups_input_mixin} is not supported (only 1).")
+
+        l1x1_spec = lc.get("layer1x1", {"active": True})
+        if isinstance(l1x1_spec, dict):
+            layer1x1_active = 1 if l1x1_spec.get("active", True) else 0
+            if int(l1x1_spec.get("groups", 1) or 1) > 1:
+                raise ValueError(f"Array {idx}: grouped layer1x1 is not supported.")
+        else:
+            layer1x1_active = 1 if l1x1_spec else 0
+
+        h1x1_spec = lc.get("head1x1", {"active": False})
+        if isinstance(h1x1_spec, dict):
+            head1x1_active = 1 if h1x1_spec.get("active", False) else 0
+            if int(h1x1_spec.get("groups", 1) or 1) > 1:
+                raise ValueError(f"Array {idx}: grouped head1x1 is not supported.")
+        else:
+            head1x1_active = 1 if h1x1_spec else 0
 
         dilations = [int(d) for d in lc.get("dilations", [])]
         if not dilations:
@@ -389,19 +446,96 @@ def parse_nam_json(
         bottleneck = int(lc.get("bottleneck", channels))
         input_size = int(lc.get("input_size", 1 if idx == 0 else arrays[idx - 1]["channels"]))
         condition_size = int(lc.get("condition_size", 1))
-        head_size = int(lc.get("head_size", 1 if idx == len(raw_layers) - 1 else channels))
-        kernel_size = int(lc.get("kernel_size", 3))
-        gated = 1 if lc.get("gated", False) else 0
-        head_bias = 1 if lc.get("head_bias", False) else 0
-        layer1x1_active = 1 if _parse_bool_block(l1x1_spec, default=True) else 0
-        head1x1_active = 1 if _parse_bool_block(h1x1_spec, default=False) else 0
-        groups_input = int(lc.get("groups_input", 1))
-        act_id, leaky_slope = _parse_activation(lc.get("activation", "Tanh"))
+        n_layers = len(dilations)
 
-        if lc.get("secondary_activation") is not None:
-            sec = str(lc["secondary_activation"]).strip().lower()
-            if sec not in ("sigmoid", "none", ""):
-                raise ValueError(f"Array {idx}: unsupported gated secondary_activation {sec!r} (only Sigmoid supported).")
+        # Head configuration: modern nested "head" object (kernel >= 1) or legacy head_size/head_bias.
+        head_cfg = lc.get("head")
+        if isinstance(head_cfg, dict):
+            head_size = int(head_cfg.get("out_channels", lc.get("head_size", 1)))
+            head_kernel_size = int(head_cfg.get("kernel_size", 1))
+            head_bias = 1 if head_cfg.get("bias", lc.get("head_bias", False)) else 0
+            head_dilation = int(head_cfg.get("head_dilation", 1) or 1)
+            if head_dilation != 1:
+                raise ValueError(f"Array {idx}: head_dilation={head_dilation} is not supported (only 1).")
+        else:
+            head_size = int(lc.get("head_size", 1 if idx == len(raw_layers) - 1 else channels))
+            head_kernel_size = 1
+            head_bias = 1 if lc.get("head_bias", False) else 0
+
+        # Per-layer kernel sizes: NAM v0.7 "kernel_sizes" array or legacy scalar "kernel_size".
+        if ("kernel_size" in lc) and ("kernel_sizes" in lc):
+            raise ValueError(f"Array {idx}: only one of kernel_size or kernel_sizes may be provided.")
+        if "kernel_sizes" in lc:
+            kernel_sizes = [int(k) for k in lc["kernel_sizes"]]
+            if len(kernel_sizes) != n_layers:
+                raise ValueError(
+                    f"Array {idx}: kernel_sizes length ({len(kernel_sizes)}) must match dilations ({n_layers})."
+                )
+        else:
+            kernel_sizes = [int(lc.get("kernel_size", 3))] * n_layers
+
+        # Per-layer activations (v0.7 array) or a single activation for all layers.
+        act_spec = lc.get("activation", "Tanh")
+        if isinstance(act_spec, list):
+            if len(act_spec) != n_layers:
+                raise ValueError(
+                    f"Array {idx}: activation array size ({len(act_spec)}) must match dilations ({n_layers})."
+                )
+            act_list = act_spec
+        else:
+            act_list = [act_spec] * n_layers
+        activations = []
+        leaky_slopes = []
+        for act in act_list:
+            aid, slope = _parse_activation(act)
+            activations.append(aid)
+            leaky_slopes.append(float(slope))
+
+        # Per-layer gating modes: v0.7 gating_mode list/single or legacy gated boolean.
+        gating_modes = []
+        if "gating_mode" in lc and lc.get("gating_mode") is not None:
+            gm = lc["gating_mode"]
+            gm_list = gm if isinstance(gm, list) else [gm] * n_layers
+            if len(gm_list) != n_layers:
+                raise ValueError(
+                    f"Array {idx}: gating_mode array size ({len(gm_list)}) must match dilations ({n_layers})."
+                )
+            for mode in gm_list:
+                key = str(mode or "none").strip().lower()
+                if key == "none":
+                    gating_modes.append(0)
+                elif key == "gated":
+                    gating_modes.append(1)
+                elif key == "blended":
+                    gating_modes.append(2)
+                else:
+                    raise ValueError(f"Array {idx}: invalid gating_mode {mode!r}.")
+        elif lc.get("gated"):
+            gating_modes = [1] * n_layers
+        else:
+            gating_modes = [0] * n_layers
+
+        # Secondary activation is only used by gated/blended layers. NAM defaults to Sigmoid.
+        if any(gating_modes):
+            sec = lc.get("secondary_activation")
+            if isinstance(sec, list):
+                if len(sec) != n_layers:
+                    raise ValueError(
+                        f"Array {idx}: secondary_activation array size ({len(sec)}) must match dilations ({n_layers})."
+                    )
+                sec_list = sec
+            else:
+                sec_list = [sec] * n_layers
+            for l, mode in enumerate(gating_modes):
+                if mode != 0 and sec_list[l] is not None:
+                    s_name = sec_list[l].get("type", sec_list[l].get("name", "")) if isinstance(sec_list[l], dict) else str(sec_list[l])
+                    if s_name.strip().lower() not in ("sigmoid", ""):
+                        raise ValueError(
+                            f"Array {idx} layer {l}: unsupported secondary activation {sec_list[l]!r} "
+                            f"(only Sigmoid is supported)."
+                        )
+
+        h1x1_out = int(h1x1_spec.get("out_channels", head_size)) if (isinstance(h1x1_spec, dict) and head1x1_active) else 0
 
         arrays.append({
             "input_size": input_size,
@@ -409,16 +543,22 @@ def parse_nam_json(
             "channels": channels,
             "bottleneck": bottleneck,
             "head_size": head_size,
-            "kernel_size": kernel_size,
-            "num_layers": len(dilations),
-            "activation": act_id,
-            "gated": gated,
+            "head_kernel_size": head_kernel_size,
+            "num_layers": n_layers,
+            "activation": activations[0],
+            "gated": 1 if any(gating_modes) else 0,
             "head_bias": head_bias,
             "layer1x1_active": layer1x1_active,
             "head1x1_active": head1x1_active,
             "groups_input": groups_input,
-            "leaky_slope": leaky_slope,
+            "groups_input_mixin": groups_input_mixin,
+            "head1x1_out_channels": h1x1_out,
+            "leaky_slope": leaky_slopes[0],
             "dilations": dilations,
+            "kernel_sizes": kernel_sizes,
+            "activations": activations,
+            "gating_modes": gating_modes,
+            "leaky_slopes": leaky_slopes,
         })
 
     weights = [float(w) for w in doc.get("weights", [])]
@@ -427,7 +567,8 @@ def parse_nam_json(
         raise ValueError(
             "Model dimensions exceed Ampero Mini limits "
             f"(max channels={NAM_A2_MAX_CHANNELS}, max bottleneck={NAM_A2_MAX_BOTTLENECK}, "
-            f"max kernel={NAM_A2_MAX_KERNEL}, max layers/array={NAM_A2_MAX_LAYERS_PER_ARRAY})."
+            f"max kernel={NAM_A2_MAX_KERNEL}, max layers/array={NAM_A2_MAX_LAYERS_PER_ARRAY}, "
+            f"max arrays={NAM_A2_MAX_ARRAYS})."
         )
 
     head_scale = float(cfg.get("head_scale", 1.0))
@@ -477,6 +618,120 @@ def parse_nam_json(
     return hdr, weights
 
 
+def parse_nam_json(
+    doc: dict,
+    name_override: str = None,
+    input_gain_db: float = 0.0,
+    output_gain_db: float = 0.0,
+    normalize_loudness: bool = False,
+    resample_48k: bool = None,
+    slimmable_choice: float = None,
+) -> tuple:
+    """Parse a loaded .nam JSON dict into (header_dict, weights_list).
+
+    Supports modern NAM v0.5-v0.7 WaveNet captures and SlimmableContainer
+    captures (selecting the requested submodel, or by default the largest
+    submodel that fits MainDSP RAM/weight limits).
+    """
+    arch = str(doc.get("architecture", ""))
+    if arch.lower() == "slimmablecontainer":
+        cfg = doc.get("config") or {}
+        subs = cfg.get("submodels")
+        if not isinstance(subs, list) or not subs:
+            raise ValueError("SlimmableContainer has no submodels.")
+        outer_meta = doc.get("metadata") or {}
+        candidates = []
+        errors = []
+        for sm in subs:
+            if not isinstance(sm, dict) or "model" not in sm:
+                continue
+            max_val = float(sm.get("max_value", 1.0))
+            inner = dict(sm["model"])
+            inner_meta = dict(inner.get("metadata") or {})
+            merged_meta = dict(outer_meta)
+            for k, v in inner_meta.items():
+                if v is not None:
+                    merged_meta[k] = v
+            if not merged_meta.get("name") and outer_meta.get("name"):
+                merged_meta["name"] = outer_meta["name"]
+            inner["metadata"] = merged_meta
+            if not inner.get("sample_rate") and doc.get("sample_rate"):
+                inner["sample_rate"] = doc["sample_rate"]
+            try:
+                hdr, weights = _parse_wavenet_model(
+                    inner,
+                    name_override=name_override,
+                    input_gain_db=input_gain_db,
+                    output_gain_db=output_gain_db,
+                    normalize_loudness=normalize_loudness,
+                    resample_48k=resample_48k,
+                )
+            except ValueError as exc:
+                errors.append(f"submodel {max_val:g}: {exc}")
+                continue
+            stats = estimate_dsp_load(hdr)
+            hdr["_slimmable_max_value"] = max_val
+            candidates.append((max_val, hdr, weights, stats, inner))
+            if not stats["fits_dsp"]:
+                errors.append(
+                    f"submodel {max_val:g}: does not fit MainDSP (weights={stats['weights']}, "
+                    f"ring={stats['ring_floats']}/{NAM_A2_RING_POOL_FLOATS} floats, "
+                    + "; ".join(stats["warnings"]) + ")"
+                )
+
+        if not candidates:
+            raise ValueError("No usable WaveNet submodel in SlimmableContainer: " + " | ".join(errors))
+
+        chosen = None
+        if slimmable_choice is not None:
+            want = float(slimmable_choice)
+            for item in candidates:
+                if abs(item[0] - want) < 1e-6:
+                    chosen = item
+                    break
+            if chosen is None:
+                for item in candidates:
+                    if item[0] >= want:
+                        chosen = item
+                        break
+            if chosen is None:
+                chosen = candidates[-1]
+            if not chosen[3]["fits_dsp"]:
+                raise ValueError(
+                    f"Selected SlimmableContainer submodel {chosen[0]:g} does not fit Ampero Mini: "
+                    + "; ".join(chosen[3]["warnings"])
+                    + f" (weights={chosen[3]['weights']}, ring={chosen[3]['ring_floats']}/{NAM_A2_RING_POOL_FLOATS} floats)."
+                )
+        else:
+            fitting = [item for item in candidates if item[3]["fits_dsp"]]
+            if not fitting:
+                raise ValueError(
+                    "No SlimmableContainer submodel fits Ampero Mini limits: " + " | ".join(errors)
+                )
+            chosen = max(fitting, key=lambda item: item[0])
+
+        max_val, hdr, weights, stats, _inner = chosen
+        hdr["slimmable_max_value"] = max_val
+        hdr["slimmable_submodels"] = [
+            {"max_value": item[0], "weights": item[3]["weights"], "fits": item[3]["fits_dsp"]}
+            for item in candidates
+        ]
+        return hdr, weights
+
+    if arch.lower() != "wavenet":
+        raise ValueError(
+            f"Unsupported NAM architecture {arch!r}. Supported: 'WaveNet' and 'SlimmableContainer'."
+        )
+    return _parse_wavenet_model(
+        doc,
+        name_override=name_override,
+        input_gain_db=input_gain_db,
+        output_gain_db=output_gain_db,
+        normalize_loudness=normalize_loudness,
+        resample_48k=resample_48k,
+    )
+
+
 # ---------------------------------------------------------------------------
 # .nama2 Binary Serializer & Deserializer
 # ---------------------------------------------------------------------------
@@ -512,7 +767,12 @@ def pack_nama2(hdr: dict, weights: list, fp16: bool = True) -> bytes:
     for i in range(NAM_A2_MAX_ARRAYS):
         if i < len(arrays):
             a = arrays[i]
-            dils = list(a["dilations"]) + [0] * (NAM_A2_MAX_LAYERS_PER_ARRAY - len(a["dilations"]))
+            n = len(a["dilations"])
+            dils = list(a["dilations"]) + [0] * (NAM_A2_MAX_LAYERS_PER_ARRAY - n)
+            ks = list(a["kernel_sizes"]) + [0] * (NAM_A2_MAX_LAYERS_PER_ARRAY - n)
+            acts = list(a["activations"]) + [0] * (NAM_A2_MAX_LAYERS_PER_ARRAY - n)
+            gates = list(a["gating_modes"]) + [0] * (NAM_A2_MAX_LAYERS_PER_ARRAY - n)
+            slopes = [fp32_to_fp16(float(s)) for s in a["leaky_slopes"]] + [0] * (NAM_A2_MAX_LAYERS_PER_ARRAY - n)
             arr_chunks.append(
                 struct.pack(
                     ARRAY_DESC_FMT,
@@ -521,21 +781,24 @@ def pack_nama2(hdr: dict, weights: list, fp16: bool = True) -> bytes:
                     a["channels"],
                     a["bottleneck"],
                     a["head_size"],
-                    a["kernel_size"],
-                    len(a["dilations"]),
-                    a["activation"],
-                    1 if a["gated"] else 0,
+                    a["head_kernel_size"] or 1,
+                    n,
                     1 if a["head_bias"] else 0,
                     1 if a["layer1x1_active"] else 0,
                     1 if a["head1x1_active"] else 0,
                     a["groups_input"] or 1,
+                    a.get("groups_input_mixin", 1) or 1,
+                    a.get("head1x1_out_channels", 0) or 0,
                     0,
-                    float(a.get("leaky_slope", 0.01)),
-                    *dils[:NAM_A2_MAX_LAYERS_PER_ARRAY],
+                    *dils,
+                    *ks,
+                    *acts,
+                    *gates,
+                    *slopes,
                 )
             )
         else:
-            arr_chunks.append(b"\x00" * 48)
+            arr_chunks.append(b"\x00" * 188)
 
     fixed_zero_crc = struct.pack(
         HEADER_FIXED_FMT,
@@ -556,7 +819,7 @@ def pack_nama2(hdr: dict, weights: list, fp16: bool = True) -> bytes:
     pre_blob = fixed_zero_crc + b"".join(arr_chunks) + payload
     crc = compute_blob_crc32(pre_blob)
 
-    blob = pre_blob[:NAM_A2_CRC_OFFSET] + struct.pack("<I", crc) + pre_blob[NAM_A2_CRC_OFFSET + 4:]
+    blob = pre_blob[:NAM_A2_CRC_OFFSET] + struct.pack("<I", crc) + pre_blob[NAM_A2_CRC_OFFSET + 4 :]
     return blob
 
 
@@ -585,6 +848,8 @@ def unpack_nama2(blob: bytes) -> tuple:
         raise ValueError(f"Bad magic 0x{magic:08X} (expected 0x{NAM_A2_MAGIC:08X})")
     if format_ver != NAM_A2_FORMAT_VERSION:
         raise ValueError(f"Unsupported format_ver {format_ver}")
+    if num_arrays == 0 or num_arrays > NAM_A2_MAX_ARRAYS:
+        raise ValueError(f"Invalid num_arrays {num_arrays}")
     if len(blob) < NAM_A2_HEADER_SIZE + payload_bytes:
         raise ValueError(f"Truncated payload: have {len(blob) - NAM_A2_HEADER_SIZE}, need {payload_bytes}")
 
@@ -595,25 +860,38 @@ def unpack_nama2(blob: bytes) -> tuple:
 
     arrays = []
     for i in range(num_arrays):
-        off = 72 + i * 48
-        fields = struct.unpack_from(ARRAY_DESC_FMT, blob, off)
-        n_layers = fields[6]
+        off = 72 + i * 188
+        f = struct.unpack_from(ARRAY_DESC_FMT, blob, off)
+        n_layers = f[6]
+        if n_layers == 0 or n_layers > NAM_A2_MAX_LAYERS_PER_ARRAY:
+            raise ValueError(f"Array {i}: invalid num_layers {n_layers}")
+        dils = list(f[14 : 14 + n_layers])
+        ks = list(f[38 : 38 + n_layers])
+        acts = list(f[62 : 62 + n_layers])
+        gates = list(f[86 : 86 + n_layers])
+        slopes = [fp16_to_fp32(x) for x in f[110 : 110 + n_layers]]
         arrays.append({
-            "input_size": fields[0],
-            "condition_size": fields[1],
-            "channels": fields[2],
-            "bottleneck": fields[3],
-            "head_size": fields[4],
-            "kernel_size": fields[5],
+            "input_size": f[0],
+            "condition_size": f[1],
+            "channels": f[2],
+            "bottleneck": f[3],
+            "head_size": f[4],
+            "head_kernel_size": f[5],
             "num_layers": n_layers,
-            "activation": fields[7],
-            "gated": fields[8],
-            "head_bias": fields[9],
-            "layer1x1_active": fields[10],
-            "head1x1_active": fields[11],
-            "groups_input": fields[12],
-            "leaky_slope": fields[14],
-            "dilations": list(fields[15 : 15 + n_layers]),
+            "head_bias": f[7],
+            "layer1x1_active": f[8],
+            "head1x1_active": f[9],
+            "groups_input": f[10],
+            "groups_input_mixin": f[11],
+            "head1x1_out_channels": f[12],
+            "dilations": dils,
+            "kernel_sizes": ks,
+            "activations": acts,
+            "gating_modes": gates,
+            "leaky_slopes": slopes,
+            "activation": acts[0],
+            "gated": 1 if any(gates) else 0,
+            "leaky_slope": slopes[0],
         })
 
     exp_w = expected_weights(arrays)
@@ -681,7 +959,7 @@ def _ref_activation(x: float, act_id: int, leaky_slope: float) -> float:
 
 
 def render_nama2(hdr: dict, weights: list, samples: list) -> list:
-    """Exact sample-accurate pure-Python reference forward pass (mirrors nam_a2_engine.c)."""
+    """Sample-accurate pure-Python reference pass (mirrors nam_a2_engine.c v2)."""
     N = len(samples)
     ig = float(hdr.get("input_gain", 1.0))
     og = float(hdr.get("output_gain", 1.0))
@@ -689,21 +967,21 @@ def render_nama2(hdr: dict, weights: list, samples: list) -> list:
 
     cond = [s * ig for s in samples]
     layer_next = [list(cond)]
-    head_accum = [[0.0] * N for _ in range(hdr["arrays"][0]["head_size"])]
 
     w_idx = 0
+    prev_head_out = None
     for a_idx, arr in enumerate(hdr["arrays"]):
         c_in = arr["input_size"]
         C = arr["channels"]
         B = arr["bottleneck"] or C
         G = arr["groups_input"] or 1
         C_per_g = C // G
-        conv_out = (2 * B) if arr["gated"] else B
-        O_per_g = conv_out // G
         H = arr["head_size"]
-        K = arr["kernel_size"]
-        act_id = arr["activation"]
-        slope = arr.get("leaky_slope", 0.01) or 0.01
+        HK = arr["head_kernel_size"] or 1
+        h1_active = bool(arr["head1x1_active"])
+        h1_out = (arr.get("head1x1_out_channels", 0) or H) if h1_active else 0
+        head_in = h1_out if h1_active else B
+        cond_size = arr["condition_size"]
 
         # 1. rechannel [C x c_in]
         w_rc = weights[w_idx : w_idx + C * c_in]
@@ -718,40 +996,47 @@ def render_nama2(hdr: dict, weights: list, samples: list) -> list:
                     row[n] += w * src[n]
             x_buf.append(row)
 
-        if not arr["head1x1_active"]:
-            if a_idx == 0:
-                arr_head_sum = [[0.0] * N for _ in range(B)]
-            else:
-                arr_head_sum = [list(head_accum[b]) for b in range(B)]
+        # Head-input accumulator: zero on array 0, previous head outputs afterwards.
+        if a_idx == 0:
+            head_sum = [[0.0] * N for _ in range(head_in)]
         else:
-            arr_head_sum = None
+            assert len(prev_head_out) == head_in, (
+                f"Array {a_idx}: previous head_size {len(prev_head_out)} != head input {head_in}"
+            )
+            head_sum = [list(prev_head_out[b]) for b in range(head_in)]
 
         # 2. layers
-        for dil in arr["dilations"]:
+        for l, dil in enumerate(arr["dilations"]):
+            K = arr["kernel_sizes"][l]
+            gating = arr["gating_modes"][l]
+            act_id = arr["activations"][l]
+            slope = arr["leaky_slopes"][l] or 0.01
+            conv_out = (2 * B) if gating else B
+            O_per_g = conv_out // G
+
             w_conv_len = conv_out * C_per_g * K
             w_conv = weights[w_idx : w_idx + w_conv_len]
             w_idx += w_conv_len
             b_conv = weights[w_idx : w_idx + conv_out]
             w_idx += conv_out
-            w_mix = weights[w_idx : w_idx + conv_out * arr["condition_size"]]
-            w_idx += conv_out * arr["condition_size"]
+            w_mix = weights[w_idx : w_idx + conv_out * cond_size]
+            w_idx += conv_out * cond_size
 
             if arr["layer1x1_active"]:
                 w_1x1 = weights[w_idx : w_idx + C * B]
                 w_idx += C * B
                 b_1x1 = weights[w_idx : w_idx + C]
                 w_idx += C
-            if arr["head1x1_active"]:
-                w_h1 = weights[w_idx : w_idx + H * B]
-                w_idx += H * B
-                b_h1 = weights[w_idx : w_idx + H]
-                w_idx += H
+            if h1_active:
+                w_h1 = weights[w_idx : w_idx + h1_out * B]
+                w_idx += h1_out * B
+                b_h1 = weights[w_idx : w_idx + h1_out]
+                w_idx += h1_out
 
             conv_buf = []
             for o in range(conv_out):
                 bo = b_conv[o]
-                wm = w_mix[o * arr["condition_size"]]
-                out_o = [bo + wm * cond[n] for n in range(N)]
+                out_o = [bo + w_mix[o * cond_size] * cond[n] for n in range(N)]
                 g_idx = o // O_per_g
                 for ic in range(C_per_g):
                     in_ch = g_idx * C_per_g + ic
@@ -765,15 +1050,24 @@ def render_nama2(hdr: dict, weights: list, samples: list) -> list:
                                 out_o[n] += wk * src[n - lag]
                 conv_buf.append(out_o)
 
-            if arr["gated"]:
+            if gating == 1:
+                z_buf = []
+                for b in range(B):
+                    zb = conv_buf[b]
+                    gb = conv_buf[B + b]
+                    z_buf.append([
+                        _ref_activation(zb[n], act_id, slope) * _ref_activation(gb[n], 6, 0.01)
+                        for n in range(N)
+                    ])
+            elif gating == 2:
                 z_buf = []
                 for b in range(B):
                     zb = conv_buf[b]
                     gb = conv_buf[B + b]
                     row = []
                     for n in range(N):
-                        g_val = 1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, gb[n]))))
-                        row.append(_ref_activation(zb[n], act_id, slope) * g_val)
+                        alpha = _ref_activation(gb[n], 6, 0.01)
+                        row.append(alpha * _ref_activation(zb[n], act_id, slope) + (1.0 - alpha) * zb[n])
                     z_buf.append(row)
             else:
                 z_buf = [
@@ -781,65 +1075,63 @@ def render_nama2(hdr: dict, weights: list, samples: list) -> list:
                     for b in range(B)
                 ]
 
+            # Residual: identity when layer1x1 is inactive (NAM v0.7 semantics).
             if arr["layer1x1_active"]:
                 for c in range(C):
                     xc = x_buf[c]
-                    bc = b_1x1[c]
                     for n in range(N):
-                        xc[n] += bc
+                        xc[n] += b_1x1[c]
                     for b in range(B):
                         wb = w_1x1[c * B + b]
                         zb = z_buf[b]
                         for n in range(N):
                             xc[n] += wb * zb[n]
-            elif C == B:
-                for c in range(C):
-                    xc = x_buf[c]
-                    zc = z_buf[c]
-                    for n in range(N):
-                        xc[n] += zc[n]
 
-            if arr["head1x1_active"]:
-                for h in range(H):
-                    ha = head_accum[h]
+            # Skip / Head accumulation
+            if h1_active:
+                for h in range(h1_out):
+                    hs = head_sum[h]
                     bh = b_h1[h]
                     for n in range(N):
-                        ha[n] += bh
+                        hs[n] += bh
                     for b in range(B):
                         wb = w_h1[h * B + b]
                         zb = z_buf[b]
                         for n in range(N):
-                            ha[n] += wb * zb[n]
+                            hs[n] += wb * zb[n]
             else:
                 for b in range(B):
-                    hs = arr_head_sum[b]
+                    hs = head_sum[b]
                     zb = z_buf[b]
                     for n in range(N):
                         hs[n] += zb[n]
 
-        if not arr["head1x1_active"]:
-            w_hr = weights[w_idx : w_idx + H * B]
-            w_idx += H * B
-            b_hr = None
-            if arr["head_bias"]:
-                b_hr = weights[w_idx : w_idx + H]
-                w_idx += H
-            head_accum = []
-            for h in range(H):
-                bv = b_hr[h] if b_hr is not None else 0.0
-                row = [bv] * N
-                for b in range(B):
-                    wb = w_hr[h * B + b]
-                    hs = arr_head_sum[b]
+        # 3. causal Conv1D head rechannel [H x head_in x HK] (+ optional bias)
+        w_hr = weights[w_idx : w_idx + H * head_in * HK]
+        w_idx += H * head_in * HK
+        b_hr = None
+        if arr["head_bias"]:
+            b_hr = weights[w_idx : w_idx + H]
+            w_idx += H
+
+        padded = [[0.0] * (HK - 1) + head_sum[b] for b in range(head_in)]
+        prev_head_out = []
+        for h in range(H):
+            row = [b_hr[h] if b_hr is not None else 0.0] * N
+            for b in range(head_in):
+                xb = padded[b]
+                base = (h * head_in + b) * HK
+                for k in range(HK):
+                    wk = w_hr[base + k]
                     for n in range(N):
-                        row[n] += wb * hs[n]
-                head_accum.append(row)
+                        row[n] += wk * xb[n + k]
+            prev_head_out.append(row)
 
         layer_next = x_buf
 
     assert w_idx == len(weights), f"Weight cursor mismatch: {w_idx} != {len(weights)}"
     scale = head_scale * og
-    return [head_accum[0][n] * scale for n in range(N)]
+    return [prev_head_out[0][n] * scale for n in range(N)]
 
 
 # ---------------------------------------------------------------------------
@@ -1057,6 +1349,7 @@ def load_any_model(
     output_gain_db: float = 0.0,
     normalize_loudness: bool = False,
     resample_48k: bool = None,
+    slimmable_choice: float = None,
 ) -> tuple:
     """Load either a .nam JSON file or an existing .nama2 binary -> (hdr, weights, blob)."""
     with open(path, "rb") as f:
@@ -1092,6 +1385,7 @@ def load_any_model(
         output_gain_db=output_gain_db,
         normalize_loudness=normalize_loudness,
         resample_48k=resample_48k,
+        slimmable_choice=slimmable_choice,
     )
     blob = pack_nama2(hdr, weights, fp16=fp16)
     return hdr, weights, blob
@@ -1106,15 +1400,23 @@ def print_model_summary(hdr: dict, blob_len: int = None):
     print(f"Sample Rate  : {hdr['sample_rate']} Hz ({src_str})")
     print(f"Weights      : {stats['weights']} ({fp_str})" + (f", {blob_len} bytes" if blob_len else ""))
     print(f"Gains        : input={hdr['input_gain']:.4f}, output={hdr['output_gain']:.4f}, head_scale={hdr['head_scale']:.5f}")
+    if "slimmable_max_value" in hdr:
+        avail = ", ".join(
+            f"{sm['max_value']:g}{'' if sm['fits'] else ' (no fit)'}" for sm in hdr.get("slimmable_submodels", [])
+        )
+        print(f"Slimmable    : selected max_value={hdr['slimmable_max_value']:g} (available: {avail})")
     print(f"Layer Arrays : {len(hdr['arrays'])}")
     for idx, arr in enumerate(hdr["arrays"]):
-        act_name = ACT_ID_TO_NAME.get(arr["activation"], f"#{arr['activation']}")
+        act_names = "/".join(ACT_ID_TO_NAME.get(a, f"#{a}") for a in sorted(set(arr["activations"])))
+        k_min, k_max = min(arr["kernel_sizes"]), max(arr["kernel_sizes"])
+        k_str = f"{k_min}" if k_min == k_max else f"{k_min}..{k_max}"
+        gate_names = "/".join({0: "none", 1: "gated", 2: "blended"}.get(g, f"#{g}") for g in sorted(set(arr["gating_modes"])))
         print(
-            f"  [{idx}] in={arr['input_size']} ch={arr['channels']} bn={arr['bottleneck']} "
-            f"head={arr['head_size']} k={arr['kernel_size']} grp={arr['groups_input']} "
-            f"act={act_name} gated={bool(arr['gated'])} "
+            f"  [{idx}] in={arr['input_size']} cond={arr['condition_size']} ch={arr['channels']} bn={arr['bottleneck']} "
+            f"head={arr['head_size']} headK={arr['head_kernel_size']} K={k_str} grp={arr['groups_input']} "
+            f"act={act_names} gating={gate_names} "
             f"1x1={bool(arr['layer1x1_active'])} head1x1={bool(arr['head1x1_active'])} "
-            f"dilations={arr['dilations']}"
+            f"layers={len(arr['dilations'])} dilations={arr['dilations']}"
         )
     print(
         f"DSP Budget   : {stats['macs_per_sample']} MACs/sample, "
@@ -1136,23 +1438,30 @@ def cmd_convert(args):
         output_gain_db=args.output_gain_db,
         normalize_loudness=args.normalize_loudness,
         resample_48k=(False if args.no_resample else None),
+        slimmable_choice=getattr(args, "slim", None),
     )
     out_path = args.out or (os.path.splitext(args.input)[0] + ".nama2")
     with open(out_path, "wb") as f:
         f.write(blob)
     hdr_check, _ = unpack_nama2(blob)
+    for k in ("slimmable_max_value", "slimmable_submodels"):
+        if k in hdr:
+            hdr_check[k] = hdr[k]
     print(f"Wrote {out_path} ({len(blob)} bytes / {NAM_A2_SLOT_BYTES} B max)")
     print_model_summary(hdr_check, blob_len=len(blob))
 
 
 def cmd_inspect(args):
-    hdr, _weights, blob = load_any_model(args.input)
+    hdr, _weights, blob = load_any_model(args.input, slimmable_choice=getattr(args, "slim", None))
     hdr_check, _ = unpack_nama2(blob)
+    for k in ("slimmable_max_value", "slimmable_submodels"):
+        if k in hdr:
+            hdr_check[k] = hdr[k]
     print_model_summary(hdr_check, blob_len=len(blob))
 
 
 def cmd_render(args):
-    hdr, weights, _blob = load_any_model(args.model)
+    hdr, weights, _blob = load_any_model(args.model, slimmable_choice=getattr(args, "slim", None))
     with wave.open(args.in_wav, "rb") as wf:
         nch = wf.getnchannels()
         sw = wf.getsampwidth()
@@ -1191,6 +1500,7 @@ def cmd_upload(args):
         output_gain_db=args.output_gain_db,
         normalize_loudness=args.normalize_loudness,
         resample_48k=(False if args.no_resample else None),
+        slimmable_choice=getattr(args, "slim", None),
     )
     print_model_summary(hdr, blob_len=len(blob))
 
@@ -1270,6 +1580,7 @@ def main():
     p_conv.add_argument("input", help="Path to input .nam (or .nama2) file")
     p_conv.add_argument("-o", "--out", help="Output .nama2 path")
     p_conv.add_argument("--name", help="Override display name (max 31 ASCII chars)")
+    p_conv.add_argument("--slim", type=float, default=None, help="SlimmableContainer submodel max_value to use (default: largest that fits)")
     p_conv.add_argument("--fp32", action="store_true", help="Store weights as fp32 instead of fp16 (uses 2x Flash)")
     p_conv.add_argument("--no-resample", action="store_true", help="Disable automatic 44.1<->48 kHz cubic resampler for 48 kHz captures")
     p_conv.add_argument("--input-gain-db", type=float, default=0.0, help="Pre-model calibration gain trim in dB")
@@ -1279,10 +1590,12 @@ def main():
 
     p_insp = sub.add_parser("inspect", help="Inspect a .nam or .nama2 file and estimate MainDSP load")
     p_insp.add_argument("input", help="Path to .nam or .nama2 file")
+    p_insp.add_argument("--slim", type=float, default=None, help="SlimmableContainer submodel max_value to inspect")
     p_insp.set_defaults(func=cmd_inspect)
 
     p_ren = sub.add_parser("render", help="Render a 16-bit WAV file through a .nam/.nama2 model offline")
     p_ren.add_argument("model", help="Path to .nam or .nama2 file")
+    p_ren.add_argument("--slim", type=float, default=None, help="SlimmableContainer submodel max_value to use (default: largest that fits)")
     p_ren.add_argument("--in", dest="in_wav", required=True, help="Input dry 16-bit PCM WAV")
     p_ren.add_argument("--out", dest="out_wav", required=True, help="Output wet 16-bit PCM WAV")
     p_ren.set_defaults(func=cmd_render)
@@ -1291,6 +1604,7 @@ def main():
     p_up.add_argument("input", help="Path to .nam or .nama2 file")
     p_up.add_argument("--slot", type=int, required=True, help="Target NAM A2 slot (0..7 -> AMP #60..#67)")
     p_up.add_argument("--name", help="Override display name (max 31 ASCII chars)")
+    p_up.add_argument("--slim", type=float, default=None, help="SlimmableContainer submodel max_value to use (default: largest that fits)")
     p_up.add_argument("--fp32", action="store_true", help="Upload fp32 weights instead of fp16")
     p_up.add_argument("--no-resample", action="store_true", help="Disable automatic 44.1<->48 kHz cubic resampler for 48 kHz captures")
     p_up.add_argument("--input-gain-db", type=float, default=0.0, help="Pre-model calibration gain trim in dB")

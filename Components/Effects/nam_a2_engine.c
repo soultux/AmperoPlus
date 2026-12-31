@@ -5,6 +5,11 @@
 
 #if defined(__GNUC__) && !defined(__ARMCC_VERSION) && !defined(__clang__)
 #pragma GCC optimize("O3")
+#define NAM_A2_COLD __attribute__((noinline, optimize("Os")))
+#define NAM_A2_NOINLINE __attribute__((noinline))
+#else
+#define NAM_A2_COLD
+#define NAM_A2_NOINLINE
 #endif
 
 #include "nam_a2_engine.h"
@@ -119,7 +124,7 @@ static inline float fast_sigmoid_f32(float x)
 	return 0.5f + 0.5f * fast_tanh_f32(0.5f * x);
 }
 
-static inline float apply_activation(float x, uint8_t act, float leaky_slope)
+static NAM_A2_NOINLINE float apply_activation(float x, uint8_t act, float leaky_slope)
 {
 	switch (act)
 	{
@@ -175,14 +180,14 @@ static inline float catmull_rom(float y0, float y1, float y2, float y3, float t)
 /* 3-Band Biquad Tone Stack (Bass 120 Hz, Mid 750 Hz, Treble 3.2 kHz)        */
 /* ------------------------------------------------------------------------- */
 
-static void biquad_reset(NamA2Biquad_t *q)
+static NAM_A2_COLD void biquad_reset(NamA2Biquad_t *q)
 {
 	q->b0 = 1.0f; q->b1 = 0.0f; q->b2 = 0.0f;
 	q->a1 = 0.0f; q->a2 = 0.0f;
 	q->z1 = 0.0f; q->z2 = 0.0f;
 }
 
-static void biquad_set_lowshelf(NamA2Biquad_t *q, float freq, float gain_db)
+static NAM_A2_COLD void biquad_set_lowshelf(NamA2Biquad_t *q, float freq, float gain_db)
 {
 	float A = powf(10.0f, gain_db * 0.025f);
 	float w0 = 2.0f * M_PI_F * freq / NAM_A2_SAMPLE_RATE;
@@ -200,7 +205,7 @@ static void biquad_set_lowshelf(NamA2Biquad_t *q, float freq, float gain_db)
 	q->a2 = ((A + 1.0f) + (A - 1.0f) * cw - tsa) * inv;
 }
 
-static void biquad_set_highshelf(NamA2Biquad_t *q, float freq, float gain_db)
+static NAM_A2_COLD void biquad_set_highshelf(NamA2Biquad_t *q, float freq, float gain_db)
 {
 	float A = powf(10.0f, gain_db * 0.025f);
 	float w0 = 2.0f * M_PI_F * freq / NAM_A2_SAMPLE_RATE;
@@ -218,7 +223,7 @@ static void biquad_set_highshelf(NamA2Biquad_t *q, float freq, float gain_db)
 	q->a2 = ((A + 1.0f) - (A - 1.0f) * cw - tsa) * inv;
 }
 
-static void biquad_set_peaking(NamA2Biquad_t *q, float freq, float Q, float gain_db)
+static NAM_A2_COLD void biquad_set_peaking(NamA2Biquad_t *q, float freq, float Q, float gain_db)
 {
 	float A = powf(10.0f, gain_db * 0.025f);
 	float w0 = 2.0f * M_PI_F * freq / NAM_A2_SAMPLE_RATE;
@@ -243,21 +248,16 @@ static inline float biquad_tick(NamA2Biquad_t *q, float x)
 	return y;
 }
 
-static uint32_t next_pow2_u32(uint32_t v)
+static NAM_A2_COLD uint32_t next_pow2_u32(uint32_t v)
 {
-	uint32_t p = 64U;
-	while (p < v && p < 4096U)
-	{
-		p <<= 1;
-	}
-	return p;
+	return nam_a2_next_pow2_u32(v);
 }
 
 /* ------------------------------------------------------------------------- */
 /* Core Engine Lifecycle & Model Loading                                     */
 /* ------------------------------------------------------------------------- */
 
-int nam_a2_engine_bind(NamA2Engine_t *eng, void *sdram_buf, uint32_t sdram_bytes,
+NAM_A2_COLD int nam_a2_engine_bind(NamA2Engine_t *eng, void *sdram_buf, uint32_t sdram_bytes,
                        void *dtcm_buf, uint32_t dtcm_bytes)
 {
 	if (!eng || !sdram_buf || !dtcm_buf)
@@ -278,7 +278,7 @@ int nam_a2_engine_bind(NamA2Engine_t *eng, void *sdram_buf, uint32_t sdram_bytes
 	return 0;
 }
 
-void nam_a2_engine_reset_state(NamA2Engine_t *eng)
+NAM_A2_COLD void nam_a2_engine_reset_state(NamA2Engine_t *eng)
 {
 	uint8_t a, l;
 	if (!eng || !eng->sdram || !eng->dtcm)
@@ -288,6 +288,7 @@ void nam_a2_engine_reset_state(NamA2Engine_t *eng)
 	memset(eng->sdram->ring_pool, 0, sizeof(eng->sdram->ring_pool));
 	for (a = 0; a < NAM_A2_MAX_ARRAYS; a++)
 	{
+		eng->sdram->arrays[a].head_ring_write_pos = 0U;
 		for (l = 0; l < NAM_A2_MAX_LAYERS_PER_ARRAY; l++)
 		{
 			eng->sdram->arrays[a].layers[l].write_pos = 0U;
@@ -316,7 +317,7 @@ void nam_a2_engine_reset_state(NamA2Engine_t *eng)
 	eng->dtcm->last_gate_knob = 0xFFFFU;
 }
 
-int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
+NAM_A2_COLD int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
 {
 	NamA2Header_t hdr;
 	uint32_t expected_weights;
@@ -369,6 +370,14 @@ int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
 		return -6;
 	}
 
+	{
+		uint32_t required_ring = nam_a2_required_ring_floats(&hdr);
+		if ((required_ring == 0U) || (required_ring > NAM_A2_RING_POOL_FLOATS))
+		{
+			return -8;
+		}
+	}
+
 	/* Plan ring buffer & weight offsets and verify total ring_pool budget */
 	for (a = 0; a < hdr.num_arrays; a++)
 	{
@@ -377,23 +386,35 @@ int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
 		uint32_t c = arr->channels;
 		uint32_t b = arr->bottleneck ? arr->bottleneck : c;
 		uint32_t g = arr->groups_input ? arr->groups_input : 1U;
-		uint32_t conv_out = arr->gated ? (2U * b) : b;
+		uint32_t h1out = arr->head1x1_active
+		               ? (arr->head1x1_out_channels ? arr->head1x1_out_channels : arr->head_size)
+		               : 0U;
+		uint32_t head_in = arr->head1x1_active ? h1out : b;
+		uint32_t head_h = arr->head_size;
+		uint32_t head_k = arr->head_kernel_size ? arr->head_kernel_size : 1U;
 
 		rt_arr->w_rechannel = w_cursor;
 		w_cursor += c * (uint32_t)arr->input_size;
+		rt_arr->head_ring_offset = 0xFFFFFFFFU;
+		rt_arr->head_ring_mask = 0U;
+		rt_arr->head_ring_write_pos = 0U;
 
 		for (l = 0; l < arr->num_layers; l++)
 		{
 			NamA2LayerRuntime_t *rt_l = &rt_arr->layers[l];
 			uint32_t dil = arr->dilations[l];
+			uint32_t kern = arr->kernel_sizes[l];
+			uint32_t gated = (arr->gating_modes[l] != NAM_GATE_NONE) ? 1U : 0U;
+			uint32_t conv_out = gated ? (2U * b) : b;
 			uint32_t need;
 			uint32_t rlen;
 
-			if ((dil == 0U) || (dil > NAM_A2_MAX_DILATION))
+			if ((dil == 0U) || (dil > NAM_A2_MAX_DILATION) ||
+			    (kern == 0U) || (kern > NAM_A2_MAX_KERNEL))
 			{
 				return -7;
 			}
-			need = ((uint32_t)(arr->kernel_size - 1U) * dil) + NAM_A2_BLOCK_SIZE;
+			need = ((kern - 1U) * dil) + NAM_A2_BLOCK_SIZE;
 			rlen = next_pow2_u32(need);
 			if ((ring_cursor + (rlen * c)) > NAM_A2_RING_POOL_FLOATS)
 			{
@@ -406,12 +427,14 @@ int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
 			ring_cursor += rlen * c;
 
 			rt_l->w_conv = w_cursor;
-			w_cursor += conv_out * (c / g) * (uint32_t)arr->kernel_size;
+			w_cursor += conv_out * (c / g) * kern;
 			rt_l->b_conv = w_cursor;
 			w_cursor += conv_out;
 			rt_l->w_mixin = w_cursor;
 			w_cursor += conv_out * (uint32_t)arr->condition_size;
 
+			rt_l->w_1x1 = 0U;
+			rt_l->b_1x1 = 0U;
 			if (arr->layer1x1_active)
 			{
 				rt_l->w_1x1 = w_cursor;
@@ -419,24 +442,36 @@ int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
 				rt_l->b_1x1 = w_cursor;
 				w_cursor += c;
 			}
+			rt_l->w_head1x1 = 0U;
+			rt_l->b_head1x1 = 0U;
 			if (arr->head1x1_active)
 			{
 				rt_l->w_head1x1 = w_cursor;
-				w_cursor += (uint32_t)arr->head_size * b;
+				w_cursor += h1out * b;
 				rt_l->b_head1x1 = w_cursor;
-				w_cursor += (uint32_t)arr->head_size;
+				w_cursor += h1out;
 			}
 		}
 
-		if (!arr->head1x1_active)
+		/* Head rechannel is a causal Conv1D [head_size x head_in x head_kernel] (+ optional bias) */
+		rt_arr->w_head_rechannel = w_cursor;
+		w_cursor += head_h * head_in * head_k;
+		rt_arr->b_head_rechannel = w_cursor;
+		if (arr->head_bias)
 		{
-			rt_arr->w_head_rechannel = w_cursor;
-			w_cursor += (uint32_t)arr->head_size * b;
-			if (arr->head_bias)
+			w_cursor += head_h;
+		}
+		if (head_k > 1U)
+		{
+			uint32_t need = (head_k - 1U) + NAM_A2_BLOCK_SIZE;
+			uint32_t rlen = next_pow2_u32(need);
+			if ((ring_cursor + (rlen * head_in)) > NAM_A2_RING_POOL_FLOATS)
 			{
-				rt_arr->b_head_rechannel = w_cursor;
-				w_cursor += (uint32_t)arr->head_size;
+				return -8;
 			}
+			rt_arr->head_ring_offset = ring_cursor;
+			rt_arr->head_ring_mask = rlen - 1U;
+			ring_cursor += rlen * head_in;
 		}
 	}
 
@@ -473,7 +508,7 @@ int nam_a2_engine_load(NamA2Engine_t *eng, const uint8_t *blob, uint32_t len)
 /* Cached Parameter / Tone-Stack Update (zero powf() unless knob changes)    */
 /* ------------------------------------------------------------------------- */
 
-static void update_knobs_cached(NamA2DtcmArena_t *dtcm, const uint16_t *knobs)
+static NAM_A2_COLD void update_knobs_cached(NamA2DtcmArena_t *dtcm, const uint16_t *knobs)
 {
 	if (knobs[0] != dtcm->last_gain_knob)
 	{
@@ -537,9 +572,6 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 	vec_set_mul_4x(dt->cond_buf, in_sig, hdr->input_gain, N);
 	memcpy(sd->layer_next, dt->cond_buf, (size_t)N * sizeof(float));
 
-	/* Clear final head accumulator for array 0 */
-	memset(sd->head_accum, 0, (size_t)hdr->arrays[0].head_size * NAM_A2_BLOCK_SIZE * sizeof(float));
-
 	for (a = 0; a < hdr->num_arrays; a++)
 	{
 		const NamA2LayerArrayDesc_t *arr = &hdr->arrays[a];
@@ -549,11 +581,12 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 		uint32_t B = arr->bottleneck ? arr->bottleneck : C;
 		uint32_t G = arr->groups_input ? arr->groups_input : 1U;
 		uint32_t C_per_g = C / G;
-		uint32_t conv_out = arr->gated ? (2U * B) : B;
-		uint32_t O_per_g = conv_out / G;
 		uint32_t H = arr->head_size;
-		uint32_t K = arr->kernel_size;
-		float leaky_slope = (arr->leaky_slope != 0.0f) ? arr->leaky_slope : 0.01f;
+		uint32_t HK = arr->head_kernel_size ? arr->head_kernel_size : 1U;
+		uint32_t h1out = arr->head1x1_active
+		               ? (arr->head1x1_out_channels ? arr->head1x1_out_channels : H)
+		               : 0U;
+		uint32_t head_in = arr->head1x1_active ? h1out : B;
 		uint32_t c, b, o, h, k, g_idx, ic;
 
 		/* Step 1: Array input rechannel [C x c_in] -> dt->x_buf */
@@ -571,17 +604,16 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 			}
 		}
 
-		/* Initialize array skip sum: array 0 starts at 0; subsequent arrays carry prev head_accum */
-		if (!arr->head1x1_active)
+		/* Initialize array head-input accumulator. Array 0 starts at zero; later
+		 * arrays start with the previous array's post-head outputs. */
+		if (a == 0U)
 		{
-			if (a == 0U)
-			{
-				memset(sd->arr_head_sum, 0, (size_t)B * NAM_A2_BLOCK_SIZE * sizeof(float));
-			}
-			else
-			{
-				memcpy(sd->arr_head_sum, sd->head_accum, (size_t)B * NAM_A2_BLOCK_SIZE * sizeof(float));
-			}
+			memset(sd->arr_head_sum, 0, (size_t)head_in * NAM_A2_BLOCK_SIZE * sizeof(float));
+		}
+		else
+		{
+			memcpy(sd->arr_head_sum, sd->head_accum,
+			       (size_t)head_in * NAM_A2_BLOCK_SIZE * sizeof(float));
 		}
 
 		/* Step 2: Dilated causal layers */
@@ -589,6 +621,12 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 		{
 			NamA2LayerRuntime_t *rt_l = &rt_arr->layers[l];
 			uint32_t dil = arr->dilations[l];
+			uint32_t K = arr->kernel_sizes[l];
+			uint8_t act = arr->activations[l];
+			uint8_t gating = arr->gating_modes[l];
+			float leaky_slope = nam_a2_fp16_to_fp32(arr->leaky_slopes_fp16[l]);
+			uint32_t conv_out = (gating != NAM_GATE_NONE) ? (2U * B) : B;
+			uint32_t O_per_g = conv_out / G;
 			uint32_t mask = rt_l->ring_mask;
 			uint32_t rlen = mask + 1U;
 			uint32_t wp = rt_l->write_pos;
@@ -667,8 +705,8 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 
 			rt_l->write_pos = (wp + N) & mask;
 
-			/* Activation (standard or gated -> stored in conv_buf[0..B-1]) */
-			if (arr->gated)
+			/* Activation (none / gated / blended -> stored in conv_buf[0..B-1]) */
+			if (gating == NAM_GATE_GATED)
 			{
 				for (b = 0; b < B; b++)
 				{
@@ -676,8 +714,23 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 					const float *g_b = &sd->conv_buf[(B + b) * NAM_A2_BLOCK_SIZE];
 					for (n = 0; n < N; n++)
 					{
-						z_b[n] = apply_activation(z_b[n], arr->activation, leaky_slope)
+						z_b[n] = apply_activation(z_b[n], act, leaky_slope)
 						       * fast_sigmoid_f32(g_b[n]);
+					}
+				}
+			}
+			else if (gating == NAM_GATE_BLENDED)
+			{
+				for (b = 0; b < B; b++)
+				{
+					float *z_b = &sd->conv_buf[b * NAM_A2_BLOCK_SIZE];
+					const float *g_b = &sd->conv_buf[(B + b) * NAM_A2_BLOCK_SIZE];
+					for (n = 0; n < N; n++)
+					{
+						float x = z_b[n];
+						float alpha = fast_sigmoid_f32(g_b[n]);
+						z_b[n] = alpha * apply_activation(x, act, leaky_slope)
+						       + (1.0f - alpha) * x;
 					}
 				}
 			}
@@ -688,12 +741,13 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 					float *z_b = &sd->conv_buf[b * NAM_A2_BLOCK_SIZE];
 					for (n = 0; n < N; n++)
 					{
-						z_b[n] = apply_activation(z_b[n], arr->activation, leaky_slope);
+						z_b[n] = apply_activation(z_b[n], act, leaky_slope);
 					}
 				}
 			}
 
-			/* Residual connection: x_buf += layer1x1(z) */
+			/* Residual connection: x_buf += layer1x1(z); when layer1x1 is
+			 * inactive NAM keeps the layer input unchanged (identity). */
 			if (arr->layer1x1_active)
 			{
 				const float *w1 = &W[rt_l->w_1x1];
@@ -709,29 +763,26 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 					}
 				}
 			}
-			else if (C == B)
-			{
-				for (c = 0; c < C; c++)
-				{
-					vec_add_4x(&dt->x_buf[c * NAM_A2_BLOCK_SIZE],
-					           &sd->conv_buf[c * NAM_A2_BLOCK_SIZE], N);
-				}
-			}
 
 			/* Skip / Head accumulation */
 			if (arr->head1x1_active)
 			{
 				const float *wh = &W[rt_l->w_head1x1];
 				const float *bh = &W[rt_l->b_head1x1];
-				for (h = 0; h < H; h++)
+				for (h = 0; h < h1out; h++)
 				{
-					float *ha = &sd->head_accum[h * NAM_A2_BLOCK_SIZE];
+					float *tmp = &sd->head_accum[h * NAM_A2_BLOCK_SIZE];
+					float *ha = &sd->arr_head_sum[h * NAM_A2_BLOCK_SIZE];
 					const float *wh_row = &wh[h * B];
-					vec_add_scalar_4x(ha, bh[h], N);
+					for (n = 0; n < N; n++)
+					{
+						tmp[n] = bh[h];
+					}
 					for (b = 0; b < B; b++)
 					{
-						vec_mac_4x(ha, &sd->conv_buf[b * NAM_A2_BLOCK_SIZE], wh_row[b], N);
+						vec_mac_4x(tmp, &sd->conv_buf[b * NAM_A2_BLOCK_SIZE], wh_row[b], N);
 					}
+					vec_add_4x(ha, tmp, N);
 				}
 			}
 			else
@@ -744,24 +795,89 @@ static void run_wavenet_core(NamA2Engine_t *eng, const float *in_sig, float *out
 			}
 		}
 
-		/* Step 3: Array head_rechannel [H x B] -> head_accum */
-		if (!arr->head1x1_active)
+		/* Step 3: Causal Conv1D head rechannel [H x head_in x HK] -> head_accum */
 		{
 			const float *w_hr = &W[rt_arr->w_head_rechannel];
 			const float *b_hr = arr->head_bias ? &W[rt_arr->b_head_rechannel] : NULL;
-			for (h = 0; h < H; h++)
+
+			if (HK <= 1U)
 			{
-				float *dst = &sd->head_accum[h * NAM_A2_BLOCK_SIZE];
-				const float *wh = &w_hr[h * B];
-				float bv = b_hr ? b_hr[h] : 0.0f;
-				for (n = 0; n < N; n++)
+				for (h = 0; h < H; h++)
 				{
-					dst[n] = bv;
+					float *dst = &sd->head_accum[h * NAM_A2_BLOCK_SIZE];
+					const float *wh = &w_hr[h * head_in];
+					float bv = b_hr ? b_hr[h] : 0.0f;
+					for (n = 0; n < N; n++)
+					{
+						dst[n] = bv;
+					}
+					for (b = 0; b < head_in; b++)
+					{
+						vec_mac_4x(dst, &sd->arr_head_sum[b * NAM_A2_BLOCK_SIZE], wh[b], N);
+					}
 				}
-				for (b = 0; b < B; b++)
+			}
+			else
+			{
+				float *hring = &sd->ring_pool[rt_arr->head_ring_offset];
+				uint32_t hmask = rt_arr->head_ring_mask;
+				uint32_t hrlen = hmask + 1U;
+				uint32_t hwp = rt_arr->head_ring_write_pos;
+				uint32_t seg1 = hrlen - hwp;
+
+				/* Push current head input block into the head convolution ring */
+				if (seg1 >= N)
 				{
-					vec_mac_4x(dst, &sd->arr_head_sum[b * NAM_A2_BLOCK_SIZE], wh[b], N);
+					for (b = 0; b < head_in; b++)
+					{
+						memcpy(&hring[b * hrlen + hwp],
+						       &sd->arr_head_sum[b * NAM_A2_BLOCK_SIZE],
+						       (size_t)N * sizeof(float));
+					}
 				}
+				else
+				{
+					uint32_t seg2 = N - seg1;
+					for (b = 0; b < head_in; b++)
+					{
+						const float *xs = &sd->arr_head_sum[b * NAM_A2_BLOCK_SIZE];
+						float *rb = &hring[b * hrlen];
+						memcpy(&rb[hwp], xs, (size_t)seg1 * sizeof(float));
+						memcpy(rb, xs + seg1, (size_t)seg2 * sizeof(float));
+					}
+				}
+
+				for (h = 0; h < H; h++)
+				{
+					float *dst = &sd->head_accum[h * NAM_A2_BLOCK_SIZE];
+					float bv = b_hr ? b_hr[h] : 0.0f;
+					for (n = 0; n < N; n++)
+					{
+						dst[n] = bv;
+					}
+					for (b = 0; b < head_in; b++)
+					{
+						const float *rb = &hring[b * hrlen];
+						const float *wk = &w_hr[(h * head_in + b) * HK];
+						for (k = 0; k < HK; k++)
+						{
+							float wval = wk[k];
+							uint32_t lag = HK - 1U - k;
+							uint32_t rpos = (hwp - lag) & hmask;
+							uint32_t sp1 = hrlen - rpos;
+							if (sp1 >= N)
+							{
+								vec_mac_4x(dst, &rb[rpos], wval, N);
+							}
+							else
+							{
+								vec_mac_4x(dst, &rb[rpos], wval, sp1);
+								vec_mac_4x(dst + sp1, rb, wval, N - sp1);
+							}
+						}
+					}
+				}
+				rt_arr->head_ring_write_pos = (hwp + N) & hmask;
 			}
 		}
 
@@ -983,7 +1099,7 @@ extern uint8_t AMP_SDRAM_Memory[AMP_MEMORY_SIZE];
 static NamA2Engine_t g_dsp_nam_engine;
 static uint8_t g_dsp_nam_bound = 0U;
 
-void nam_a2_dsp_init_arena(void)
+NAM_A2_COLD void nam_a2_dsp_init_arena(void)
 {
 	if (!g_dsp_nam_bound)
 	{
@@ -996,7 +1112,7 @@ void nam_a2_dsp_init_arena(void)
 	}
 }
 
-void nam_a2_dsp_stage_begin(uint32_t total_len)
+NAM_A2_COLD void nam_a2_dsp_stage_begin(uint32_t total_len)
 {
 	nam_a2_dsp_init_arena();
 	if (!g_dsp_nam_bound) return;
@@ -1008,10 +1124,10 @@ void nam_a2_dsp_stage_begin(uint32_t total_len)
 	g_dsp_nam_engine.sdram->model_loaded = 0U;
 	NAM_A2_DMB();
 	g_dsp_nam_engine.sdram->raw_expected_len = total_len;
-	memset(g_dsp_nam_engine.sdram->raw_staging, 0, total_len);
+	memset(g_dsp_nam_engine.sdram->ring_pool, 0, total_len);
 }
 
-void nam_a2_dsp_stage_chunk(uint16_t chunk_idx, const uint8_t *data, uint32_t chunk_bytes)
+NAM_A2_COLD void nam_a2_dsp_stage_chunk(uint16_t chunk_idx, const uint8_t *data, uint32_t chunk_bytes)
 {
 	uint32_t offset;
 	if (!g_dsp_nam_bound || !data) return;
@@ -1021,15 +1137,15 @@ void nam_a2_dsp_stage_chunk(uint16_t chunk_idx, const uint8_t *data, uint32_t ch
 	{
 		chunk_bytes = g_dsp_nam_engine.sdram->raw_expected_len - offset;
 	}
-	memcpy(&g_dsp_nam_engine.sdram->raw_staging[offset], data, chunk_bytes);
+	memcpy((uint8_t *)g_dsp_nam_engine.sdram->ring_pool + offset, data, chunk_bytes);
 }
 
-int nam_a2_dsp_stage_commit(uint8_t slot_id)
+NAM_A2_COLD int nam_a2_dsp_stage_commit(uint8_t slot_id)
 {
 	int rc;
 	if (!g_dsp_nam_bound) return -1;
 	rc = nam_a2_engine_load(&g_dsp_nam_engine,
-	                        g_dsp_nam_engine.sdram->raw_staging,
+	                        (const uint8_t *)g_dsp_nam_engine.sdram->ring_pool,
 	                        g_dsp_nam_engine.sdram->raw_expected_len);
 	if (rc == 0)
 	{
@@ -1038,7 +1154,7 @@ int nam_a2_dsp_stage_commit(uint8_t slot_id)
 	return rc;
 }
 
-void nam_a2_dsp_invalidate(void)
+NAM_A2_COLD void nam_a2_dsp_invalidate(void)
 {
 	if (g_dsp_nam_bound)
 	{
@@ -1048,7 +1164,7 @@ void nam_a2_dsp_invalidate(void)
 	}
 }
 
-void nam_a2_algor_init(volatile uint16_t *knob, uint16_t *tapTempo)
+NAM_A2_COLD void nam_a2_algor_init(volatile uint16_t *knob, uint16_t *tapTempo)
 {
 	(void)knob;
 	(void)tapTempo;

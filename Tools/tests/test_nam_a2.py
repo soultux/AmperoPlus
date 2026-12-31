@@ -46,7 +46,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    assert(sizeof(NamA2LayerArrayDesc_t) == 48U);
+    assert(sizeof(NamA2LayerArrayDesc_t) == 188U);
     assert(sizeof(NamA2Header_t) == NAM_A2_HEADER_SIZE);
 
     rc = nam_a2_engine_bind(&eng, &g_sdram, (uint32_t)sizeof(g_sdram),
@@ -126,21 +126,62 @@ def _make_synthetic_nam(layer_configs, seed=42, head_scale=0.15, append_head_sca
     arrays_for_count = []
     for idx, lc in enumerate(layer_configs):
         c = lc["channels"]
+        n_layers = len(lc["dilations"])
+        head_cfg = lc.get("head") if isinstance(lc.get("head"), dict) else None
+        head_size = int(head_cfg.get("out_channels", 1)) if head_cfg else lc.get("head_size", 1 if idx == len(layer_configs) - 1 else c)
+        head_kernel = int(head_cfg.get("kernel_size", 1)) if head_cfg else 1
+        head_bias = bool(head_cfg.get("bias", False)) if head_cfg else bool(lc.get("head_bias", False))
+        l1_cfg = lc.get("layer1x1", {"active": True})
+        l1_active = bool(l1_cfg.get("active", True)) if isinstance(l1_cfg, dict) else bool(l1_cfg)
+        h1_cfg = lc.get("head1x1", {"active": False})
+        h1_active = bool(h1_cfg.get("active", False)) if isinstance(h1_cfg, dict) else bool(h1_cfg)
+        h1_out = int(h1_cfg.get("out_channels", head_size)) if (isinstance(h1_cfg, dict) and h1_active) else 0
+        ks = lc.get("kernel_sizes")
+        if ks is None:
+            ks = [int(lc.get("kernel_size", 3))] * n_layers
+        acts = lc.get("activation", "Tanh")
+        act_ids = []
+        slopes = []
+        for act in (acts if isinstance(acts, list) else [acts] * n_layers):
+            if isinstance(act, dict):
+                at = str(act.get("type", "Tanh")).lower()
+                slope = float(act.get("negative_slope", 0.01))
+            else:
+                at = str(act).lower()
+                slope = 0.01
+            amap = {"tanh": 0, "hardtanh": 1, "fasttanh": 2, "relu": 3, "leakyrelu": 4,
+                    "silu": 5, "swish": 5, "sigmoid": 6, "hardswish": 7, "gelu": 8, "identity": 9, "none": 9}
+            act_ids.append(amap[at])
+            slopes.append(slope)
+        gm = lc.get("gating_mode")
+        if gm is None:
+            gmode = 1 if lc.get("gated", False) else 0
+            gates = [gmode] * n_layers
+        else:
+            gl = gm if isinstance(gm, list) else [gm] * n_layers
+            gates = [{"none": 0, "gated": 1, "blended": 2}[str(x).lower()] for x in gl]
         arrays_for_count.append({
             "input_size": lc.get("input_size", 1 if idx == 0 else layer_configs[idx - 1]["channels"]),
             "condition_size": lc.get("condition_size", 1),
             "channels": c,
             "bottleneck": lc.get("bottleneck", c),
-            "head_size": lc.get("head_size", 1 if idx == len(layer_configs) - 1 else c),
-            "kernel_size": lc.get("kernel_size", 3),
-            "num_layers": len(lc["dilations"]),
-            "activation": 0,
-            "gated": 1 if lc.get("gated", False) else 0,
-            "head_bias": 1 if lc.get("head_bias", False) else 0,
-            "layer1x1_active": 1 if (lc.get("layer1x1", {"active": True}).get("active", True) if isinstance(lc.get("layer1x1"), dict) else lc.get("layer1x1", True)) else 0,
-            "head1x1_active": 1 if (lc.get("head1x1", {"active": False}).get("active", False) if isinstance(lc.get("head1x1"), dict) else lc.get("head1x1", False)) else 0,
+            "head_size": head_size,
+            "head_kernel_size": head_kernel,
+            "num_layers": n_layers,
+            "activation": act_ids[0],
+            "gated": 1 if any(gates) else 0,
+            "head_bias": 1 if head_bias else 0,
+            "layer1x1_active": 1 if l1_active else 0,
+            "head1x1_active": 1 if h1_active else 0,
             "groups_input": lc.get("groups_input", 1),
+            "groups_input_mixin": 1,
+            "head1x1_out_channels": h1_out,
+            "leaky_slope": slopes[0],
             "dilations": lc["dilations"],
+            "kernel_sizes": ks,
+            "activations": act_ids,
+            "gating_modes": gates,
+            "leaky_slopes": slopes,
         })
     n_weights = nam_tool.expected_weights(arrays_for_count)
     weights = [rng.uniform(-0.25, 0.25) for _ in range(n_weights)]
@@ -203,19 +244,19 @@ class TestNamA2(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmpdir.cleanup()
 
-    def _run_c_vs_python(self, doc, fp16=False, max_esr=1e-5, use_knobs=False):
+    def _run_c_vs_python(self, doc, fp16=False, max_esr=1e-5, use_knobs=False, n_samples=256):
         if self.exe is None:
             self.skipTest("No host C compiler available")
         hdr, weights = nam_tool.parse_nam_json(doc)
         blob = nam_tool.pack_nama2(hdr, weights, fp16=fp16)
         hdr_unpacked, weights_unpacked = nam_tool.unpack_nama2(blob)
 
-        # Guitar-like multi-tone test waveform (256 samples = 4 DSP blocks)
+        # Guitar-like multi-tone test waveform (default 256 samples = 4 DSP blocks)
         samples = [
             0.35 * math.sin(2.0 * math.pi * 110.0 * n / 44100.0)
             + 0.25 * math.sin(2.0 * math.pi * 330.0 * n / 44100.0)
             + 0.15 * math.sin(2.0 * math.pi * 1240.0 * n / 44100.0)
-            for n in range(256)
+            for n in range(n_samples)
         ]
         # Reference uses exact unpacked weights (fp32 or quantized fp16)
         ref_out = nam_tool.render_nama2(hdr_unpacked, weights_unpacked, samples)
@@ -536,6 +577,234 @@ class TestNamA2(unittest.TestCase):
 
         self.assertAlmostEqual(amp, 0.5, delta=0.01, msg=f"48k SRC amplitude drift: {amp}")
         self.assertLess(thd_esr, 5e-4, f"48k SRC distortion/click ESR too high: {thd_esr:.3e}")
+
+    @staticmethod
+    def _array_count_dict(layer_configs):
+        arrays = []
+        for idx, lc in enumerate(layer_configs):
+            n = len(lc["dilations"])
+            hcfg = lc.get("head") if isinstance(lc.get("head"), dict) else None
+            H = int(hcfg.get("out_channels", lc.get("head_size", 1 if idx == len(layer_configs) - 1 else lc["channels"]))) if hcfg else lc.get("head_size", 1 if idx == len(layer_configs) - 1 else lc["channels"])
+            HK = int(hcfg.get("kernel_size", 1)) if hcfg else 1
+            h1 = lc.get("head1x1", {"active": False})
+            h1a = bool(h1.get("active", False)) if isinstance(h1, dict) else bool(h1)
+            h1out = int(h1.get("out_channels", H)) if (isinstance(h1, dict) and h1a) else 0
+            ks = lc.get("kernel_sizes") or [int(lc.get("kernel_size", 3))] * n
+            gms = lc.get("gating_mode", ["none"] * n)
+            if isinstance(gms, str):
+                gms = [gms] * n
+            gates = [{"none": 0, "gated": 1, "blended": 2}.get(str(g).lower(), 0) for g in gms]
+            acts = lc.get("activation", "Tanh")
+            if isinstance(acts, list):
+                ids = []
+                slopes = []
+                for a in acts:
+                    if isinstance(a, dict):
+                        t = str(a.get("type", "Tanh")).lower()
+                        sl = float(a.get("negative_slope", 0.01))
+                    else:
+                        t, sl = str(a).lower(), 0.01
+                    ids.append({"tanh": 0, "leakyrelu": 4, "silu": 5, "gelu": 8, "identity": 9}[t])
+                    slopes.append(sl)
+            else:
+                ids = [0] * n
+                slopes = [0.01] * n
+            l1 = lc.get("layer1x1", {"active": True})
+            l1a = bool(l1.get("active", True)) if isinstance(l1, dict) else bool(l1)
+            arrays.append({
+                "input_size": lc.get("input_size", 1 if idx == 0 else layer_configs[idx - 1]["channels"]),
+                "condition_size": lc.get("condition_size", 1),
+                "channels": lc["channels"],
+                "bottleneck": lc.get("bottleneck", lc["channels"]),
+                "head_size": H,
+                "head_kernel_size": HK,
+                "num_layers": n,
+                "activation": ids[0],
+                "gated": 1 if any(gates) else 0,
+                "head_bias": 1 if (bool(hcfg.get("bias", False)) if hcfg else bool(lc.get("head_bias", False))) else 0,
+                "layer1x1_active": 1 if l1a else 0,
+                "head1x1_active": 1 if h1a else 0,
+                "groups_input": lc.get("groups_input", 1),
+                "groups_input_mixin": 1,
+                "head1x1_out_channels": h1out,
+                "leaky_slope": slopes[0],
+                "dilations": lc["dilations"],
+                "kernel_sizes": ks,
+                "activations": ids,
+                "gating_modes": gates,
+                "leaky_slopes": slopes,
+            })
+        return arrays
+
+    def _make_slimmable_container(self, channels=3, max_value=0.5, seed=707):
+        rng = random.Random(seed)
+        dils = [1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239, 1, 13, 1, 3, 7, 17, 41, 101, 239]
+        ks = [6] * 23
+        ks[15] = 15
+        ks[16] = 15
+        lc = {
+            "input_size": 1,
+            "condition_size": 1,
+            "head": {"out_channels": 1, "kernel_size": 16, "bias": True},
+            "channels": channels,
+            "bottleneck": channels,
+            "kernel_sizes": ks,
+            "dilations": dils,
+            "activation": [{"type": "LeakyReLU", "negative_slope": 0.01}] * 23,
+            "layer1x1": {"active": True, "groups": 1},
+            "head1x1": {"active": False, "groups": 1},
+            "groups_input": 1,
+            "groups_input_mixin": 1,
+            "gating_mode": ["none"] * 23,
+            "secondary_activation": [None] * 23,
+        }
+        nw = nam_tool.expected_weights(self._array_count_dict([lc]))
+        inner = {
+            "version": "0.7.0",
+            "architecture": "WaveNet",
+            "sample_rate": 48000,
+            "metadata": {},
+            "config": {"layers": [lc], "head": None, "head_scale": 0.006311},
+            "weights": [rng.uniform(-0.2, 0.2) for _ in range(nw)] + [0.006311],
+        }
+        return inner, max_value
+
+    def test_slimmable_container_selects_fitting_submodel_and_parity(self):
+        small, mv_small = self._make_slimmable_container(channels=3, max_value=0.5, seed=701)
+        big, mv_big = self._make_slimmable_container(channels=8, max_value=1.0, seed=702)
+        outer = {
+            "version": "0.7.0",
+            "architecture": "SlimmableContainer",
+            "sample_rate": 48000,
+            "metadata": {"name": "Slim Test", "loudness": -20.0},
+            "config": {"submodels": [
+                {"max_value": mv_small, "model": small},
+                {"max_value": mv_big, "model": big},
+            ]},
+            "weights": [],
+        }
+        hdr, weights = nam_tool.parse_nam_json(outer)
+        self.assertEqual(hdr["slimmable_max_value"], 0.5)
+        self.assertEqual(len(weights), len(small["weights"]) - 1)
+        self.assertTrue(hdr["flags"] & nam_tool.NAM_A2_FLAG_RESAMPLE_48K)
+        self.assertEqual(hdr["name"], "Slim Test")
+        self.assertEqual(hdr["arrays"][0]["head_kernel_size"], 16)
+        self.assertEqual(max(hdr["arrays"][0]["kernel_sizes"]), 15)
+        blob = nam_tool.pack_nama2(hdr, weights, fp16=True)
+        self.assertLessEqual(len(blob), nam_tool.NAM_A2_SLOT_BYTES)
+        hdr_u, w_u = nam_tool.unpack_nama2(blob)
+        self.assertEqual(hdr_u["arrays"][0]["head_kernel_size"], 16)
+        self.assertEqual(hdr_u["arrays"][0]["kernel_sizes"][15], 15)
+        self.assertEqual(hdr_u["arrays"][0]["activations"][0], 4)
+        with self.assertRaises(ValueError):
+            nam_tool.parse_nam_json(outer, slimmable_choice=1.0)
+        hdr05, w05 = nam_tool.parse_nam_json(outer, slimmable_choice=0.5)
+        self.assertEqual(hdr05["slimmable_max_value"], 0.5)
+        self.assertEqual(len(w05), len(weights))
+        # C vs pure-Python parity for the 23-layer Slimmable submodel (native 44.1 kHz math;
+        # 48 kHz SRC parity is covered by test_48khz_cubic_resampler_phase_continuity).
+        outer_441 = json.loads(json.dumps(outer))
+        outer_441["sample_rate"] = 44100
+        outer_441["config"]["submodels"][0]["model"]["sample_rate"] = 44100
+        self._run_c_vs_python(outer_441, fp16=True, max_esr=1e-5, use_knobs=False)
+
+    def test_wavenet_v07_per_layer_kernels_gating_blended_and_head_conv(self):
+        doc = _make_synthetic_nam(
+            [
+                {
+                    "input_size": 1,
+                    "condition_size": 1,
+                    "head": {"out_channels": 4, "kernel_size": 5, "bias": True},
+                    "channels": 4,
+                    "bottleneck": 4,
+                    "kernel_sizes": [2, 3, 5, 1],
+                    "dilations": [1, 2, 8, 32],
+                    "activation": [
+                        {"type": "LeakyReLU", "negative_slope": 0.05},
+                        {"type": "SiLU"},
+                        {"type": "GELU"},
+                        {"type": "Tanh"},
+                    ],
+                    "gating_mode": ["none", "gated", "blended", "none"],
+                    "secondary_activation": [None, "Sigmoid", "Sigmoid", None],
+                    "head1x1": {"active": True, "out_channels": 3, "groups": 1},
+                    "layer1x1": {"active": True, "groups": 1},
+                    "head_bias": False,
+                },
+                {
+                    "input_size": 4,
+                    "condition_size": 1,
+                    "head": {"out_channels": 1, "kernel_size": 3, "bias": True},
+                    "channels": 4,
+                    "bottleneck": 4,
+                    "kernel_sizes": [3, 3, 3],
+                    "dilations": [1, 4, 16],
+                    "activation": "HardTanh",
+                    "gating_mode": "none",
+                    "layer1x1": {"active": False},
+                },
+            ],
+            seed=909,
+        )
+        self._run_c_vs_python(doc, fp16=False, max_esr=1e-5)
+        self._run_c_vs_python(doc, fp16=True, max_esr=1e-5)
+
+    def test_max_kernel_and_dilation_ring_is_8192_and_parity(self):
+        # Regression: K=16, dilation=512 needs ring 8192 floats. A 4096 cap silently
+        # aliased history; with 9000 samples the ring wraps and C-vs-Python diverges.
+        doc = _make_synthetic_nam(
+            [
+                {
+                    "input_size": 1,
+                    "condition_size": 1,
+                    "head_size": 1,
+                    "channels": 1,
+                    "bottleneck": 1,
+                    "kernel_size": 16,
+                    "dilations": [512],
+                    "activation": "Tanh",
+                    "gated": False,
+                    "head_bias": True,
+                }
+            ],
+            seed=808,
+        )
+        hdr, _w = nam_tool.parse_nam_json(doc)
+        stats = nam_tool.estimate_dsp_load(hdr)
+        self.assertEqual(stats["ring_floats"], 8192)
+        self.assertTrue(stats["fits_dsp"])
+        self._run_c_vs_python(doc, fp16=False, max_esr=1e-5, n_samples=9000)
+
+    def test_mismatched_multi_array_dimensions_rejected(self):
+        doc = _make_synthetic_nam(
+            [
+                {
+                    "input_size": 1,
+                    "condition_size": 1,
+                    "head_size": 4,
+                    "channels": 8,
+                    "kernel_size": 3,
+                    "dilations": [1, 2],
+                    "activation": "Tanh",
+                    "gated": False,
+                    "head_bias": False,
+                },
+                {
+                    "input_size": 8,
+                    "condition_size": 1,
+                    "head_size": 1,
+                    "channels": 3,
+                    "kernel_size": 3,
+                    "dilations": [1, 2],
+                    "activation": "Tanh",
+                    "gated": False,
+                    "head_bias": True,
+                },
+            ],
+            seed=811,
+        )
+        with self.assertRaises(ValueError):
+            nam_tool.parse_nam_json(doc)
 
     def test_unsupported_features_and_calibration_options(self):
         # 1. LSTM architecture rejected clearly

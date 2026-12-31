@@ -1,6 +1,5 @@
 /*
- * NAM A2 Lite 原生 C/FPU 实时推理引擎接口。
- * Native C/FPU real-time inference engine API for Neural Amp Modeler A2 Lite captures.
+ * Native C/FPU WaveNet A1/A2/A2-Lite/A2-Slimmable inference engine API.
  */
 
 #ifndef __NAM_A2_ENGINE_H
@@ -9,9 +8,8 @@
 #include <stdint.h>
 #include "nam_a2_format.h"
 
-#define NAM_A2_BLOCK_SIZE   64U
 #define NAM_A2_UP_MAX_BLOCK 72U
-#define NAM_A2_SDRAM_REQ    (248U * 1024U)
+#define NAM_A2_SDRAM_REQ    (252U * 1024U)
 #define NAM_A2_DTCM_REQ     (6U * 1024U)
 
 typedef struct
@@ -39,20 +37,25 @@ typedef struct
 	uint32_t w_rechannel;
 	uint32_t w_head_rechannel;
 	uint32_t b_head_rechannel;
+	uint32_t head_ring_offset; /* float offset inside ring_pool (0xFFFFFFFF = no ring) */
+	uint32_t head_ring_mask;
+	uint32_t head_ring_write_pos;
 	NamA2LayerRuntime_t layers[NAM_A2_MAX_LAYERS_PER_ARRAY];
 } NamA2ArrayRuntime_t;
 
 typedef struct
 {
-	uint8_t  raw_staging[NAM_A2_SLOT_BYTES]; /* 32 KB SPI staging buffer */
-	float    weights[NAM_A2_MAX_WEIGHTS];    /* 64 KB expanded fp32 weights */
-	float    ring_pool[NAM_A2_RING_POOL_FLOATS]; /* 128 KB causal conv ring buffers */
-	float    head_accum[NAM_A2_MAX_CHANNELS * NAM_A2_BLOCK_SIZE];     /* 4 KB */
-	float    arr_head_sum[NAM_A2_MAX_BOTTLENECK * NAM_A2_BLOCK_SIZE]; /* 4 KB */
-	float    conv_buf[2U * NAM_A2_MAX_BOTTLENECK * NAM_A2_BLOCK_SIZE];/* 8 KB */
-	float    layer_next[NAM_A2_MAX_CHANNELS * NAM_A2_BLOCK_SIZE];     /* 4 KB */
-	NamA2Header_t       hdr;
-	NamA2ArrayRuntime_t arrays[NAM_A2_MAX_ARRAYS];
+	/* Upload staging (max 32 KiB) overlays the ring pool while no model is
+	 * active; the engine consumes the staged blob before clearing ring_pool,
+	 * so the two buffers never need to be live at the same time. */
+	float    ring_pool[NAM_A2_RING_POOL_FLOATS]; /* 160 KiB causal conv rings */
+	float    weights[NAM_A2_MAX_WEIGHTS];        /* expanded fp32 weights */
+	float    head_accum[NAM_A2_MAX_CHANNELS * NAM_A2_BLOCK_SIZE];     /* 4 KiB */
+	float    arr_head_sum[NAM_A2_MAX_CHANNELS * NAM_A2_BLOCK_SIZE];   /* 4 KiB */
+	float    conv_buf[2U * NAM_A2_MAX_BOTTLENECK * NAM_A2_BLOCK_SIZE];/* 8 KiB */
+	float    layer_next[NAM_A2_MAX_CHANNELS * NAM_A2_BLOCK_SIZE];     /* 4 KiB */
+	NamA2Header_t         hdr;
+	NamA2ArrayRuntime_t   arrays[NAM_A2_MAX_ARRAYS];
 	uint32_t raw_expected_len;
 	volatile uint8_t model_loaded;
 	uint8_t  loaded_slot;

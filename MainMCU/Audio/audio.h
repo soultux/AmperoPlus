@@ -43,7 +43,7 @@ void GetAlgor(uint16_t AlgorType, uint16_t *Algor, uint16_t *OFFON);
 void GetIRWavNum(uint16_t *IRWavNum);
 void SetIRWavNum(uint16_t IRWavNum, uint16_t OFFON);
 void SetCloneNamNum(uint16_t AlgorType,uint16_t CloneNamNum, uint16_t OFFON);
-void SetNamA2Slot(uint16_t Algor, uint16_t OFFON);
+uint8_t SetNamA2Slot(uint16_t Algor, uint16_t OFFON);
 void InvalidateNamA2Cache(void);
 uint8_t *GetNamA2ScratchBuf(void);
 void AlgorOFFON(uint16_t AlgorType, uint16_t Algor, uint16_t OFFON);
